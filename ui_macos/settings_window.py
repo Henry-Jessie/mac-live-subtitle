@@ -22,6 +22,7 @@ from AppKit import (
     NSNoTabsNoBorder,
     NSPopUpButton,
     NSRightTextAlignment,
+    NSScrollView,
     NSSecureTextField,
     NSSlider,
     NSStackView,
@@ -52,6 +53,7 @@ from core.connection_tests import (
     test_funasr_connection,
     test_translation_connection,
 )
+from core.proxy import normalize_http_proxy
 from core.urls import is_local_url
 from ui_macos.settings_localization import (
     INTERFACE_LANGUAGES,
@@ -358,6 +360,11 @@ def _disclosure_button(
     return button
 
 
+class FlippedSettingsDocumentView(NSView):
+    def isFlipped(self):
+        return True
+
+
 class SettingsWindow(NSObject):
     @objc.python_method
     def configure(self, *, store, saved_callback):
@@ -376,6 +383,7 @@ class SettingsWindow(NSObject):
         self.asr_key_exists = False
         self.asr_key_dirty = False
         self.pane_contents = {}
+        self.pane_scroll_views = {}
         self.tab_items = {}
         self.advanced_views = {}
         self.advanced_buttons = {}
@@ -858,6 +866,14 @@ class SettingsWindow(NSObject):
             "auto, zh, en, ja",
             width=PANE_CONTENT_WIDTH,
         )
+        self.asr_proxy_url = _text_field(
+            "http://127.0.0.1:7890",
+            width=PANE_CONTENT_WIDTH,
+        )
+        self._bind_tooltip(
+            self.asr_proxy_url,
+            "transcription.proxy_help",
+        )
         self._bind_tooltip(
             self.source_language,
             "transcription.source_language_help",
@@ -1005,6 +1021,11 @@ class SettingsWindow(NSObject):
                     self.asr_key_control,
                     "transcription.api_key_help",
                 ),
+                self._localized_field_group(
+                    "common.proxy",
+                    self.asr_proxy_url,
+                    "transcription.proxy_help",
+                ),
                 test_row,
             ],
         )
@@ -1068,6 +1089,14 @@ class SettingsWindow(NSObject):
         self._bind_tooltip(
             self.translation_base_url,
             "translation.base_url_help",
+        )
+        self.translation_proxy_url = _text_field(
+            "http://127.0.0.1:7890",
+            width=PANE_CONTENT_WIDTH,
+        )
+        self._bind_tooltip(
+            self.translation_proxy_url,
+            "translation.proxy_help",
         )
         self.translation_model = _text_field("Model name")
         self._bind_tooltip(
@@ -1202,6 +1231,11 @@ class SettingsWindow(NSObject):
                     "common.api_key",
                     self.translation_key_control,
                     "translation.api_key_help",
+                ),
+                self._localized_field_group(
+                    "common.proxy",
+                    self.translation_proxy_url,
+                    "translation.proxy_help",
                 ),
                 test_row,
             ],
@@ -1363,6 +1397,41 @@ class SettingsWindow(NSObject):
     ) -> None:
         pane = SETTINGS_PANES[identifier]
         page = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, 620, 500))
+        scroll_view = NSScrollView.alloc().initWithFrame_(page.bounds())
+        scroll_view.setDrawsBackground_(False)
+        scroll_view.setHasHorizontalScroller_(False)
+        scroll_view.setHasVerticalScroller_(True)
+        scroll_view.setAutohidesScrollers_(True)
+        scroll_view.setTranslatesAutoresizingMaskIntoConstraints_(False)
+        page.addSubview_(scroll_view)
+
+        document = FlippedSettingsDocumentView.alloc().initWithFrame_(
+            page.bounds()
+        )
+        document.setTranslatesAutoresizingMaskIntoConstraints_(False)
+        scroll_view.setDocumentView_(document)
+        NSLayoutConstraint.activateConstraints_(
+            [
+                scroll_view.leadingAnchor().constraintEqualToAnchor_(
+                    page.leadingAnchor()
+                ),
+                scroll_view.trailingAnchor().constraintEqualToAnchor_(
+                    page.trailingAnchor()
+                ),
+                scroll_view.topAnchor().constraintEqualToAnchor_(
+                    page.topAnchor()
+                ),
+                scroll_view.bottomAnchor().constraintEqualToAnchor_(
+                    page.bottomAnchor()
+                ),
+                document.widthAnchor().constraintEqualToAnchor_(
+                    scroll_view.contentView().widthAnchor()
+                ),
+                document.heightAnchor().constraintGreaterThanOrEqualToAnchor_(
+                    scroll_view.contentView().heightAnchor()
+                ),
+            ]
+        )
 
         if leading_views is None:
             leading_views = [
@@ -1440,7 +1509,7 @@ class SettingsWindow(NSObject):
         content.setSpacing_(14)
         content.setDetachesHiddenViews_(True)
         content.setTranslatesAutoresizingMaskIntoConstraints_(False)
-        page.addSubview_(content)
+        document.addSubview_(content)
         for view in full_width_views:
             view.widthAnchor().constraintEqualToAnchor_(
                 content.widthAnchor()
@@ -1448,21 +1517,28 @@ class SettingsWindow(NSObject):
         if advanced_view is not None and disclosure is not None:
             content.setCustomSpacing_afterView_(8, disclosure)
             advanced_view.setHidden_(True)
+        document_height = document.heightAnchor().constraintEqualToAnchor_constant_(
+            content.heightAnchor(),
+            PANE_CONTENT_INSET * 2,
+        )
+        document_height.setPriority_(750)
         NSLayoutConstraint.activateConstraints_(
             [
                 content.centerXAnchor().constraintEqualToAnchor_(
-                    page.centerXAnchor()
+                    document.centerXAnchor()
                 ),
                 content.widthAnchor().constraintEqualToConstant_(
                     PANE_CONTENT_WIDTH
                 ),
                 content.topAnchor().constraintEqualToAnchor_constant_(
-                    page.topAnchor(),
+                    document.topAnchor(),
                     PANE_CONTENT_INSET,
                 ),
+                document_height,
             ]
         )
         self.pane_contents[identifier] = content
+        self.pane_scroll_views[identifier] = scroll_view
         item = NSTabViewItem.alloc().initWithIdentifier_(identifier)
         item.setLabel_(self._t(pane["title_key"]))
         item.setView_(page)
@@ -1558,6 +1634,9 @@ class SettingsWindow(NSObject):
         self.asr_model.setStringValue_(
             preferences.funasr_realtime_model
         )
+        self.asr_proxy_url.setStringValue_(
+            preferences.funasr_realtime_proxy_url
+        )
         region = (
             "international"
             if preferences.funasr_realtime_ws_url
@@ -1611,6 +1690,9 @@ class SettingsWindow(NSObject):
         )
         self.translation_base_url.setStringValue_(
             preferences.api_base_url
+        )
+        self.translation_proxy_url.setStringValue_(
+            preferences.translation_proxy_url
         )
         self.translation_model.setStringValue_(preferences.model)
         self.translation_thinking_drafts = {
@@ -2083,6 +2165,14 @@ class SettingsWindow(NSObject):
         )
 
     @objc.python_method
+    def _proxy_url_from_field(self, field, validation_key: str) -> str:
+        value = field.stringValue().strip()
+        try:
+            return normalize_http_proxy(value) or ""
+        except ValueError:
+            raise ValueError(self._t(validation_key)) from None
+
+    @objc.python_method
     def _preferences_from_fields(self):
         model = self.asr_model.stringValue().strip()
         url = FUNASR_ENDPOINTS[
@@ -2093,6 +2183,14 @@ class SettingsWindow(NSObject):
         translation_model = self.translation_model.stringValue().strip()
         target_language = self.target_language.stringValue().strip()
         temperature = self.temperature.doubleValue()
+        asr_proxy_url = self._proxy_url_from_field(
+            self.asr_proxy_url,
+            "validation.funasr_proxy",
+        )
+        translation_proxy_url = self._proxy_url_from_field(
+            self.translation_proxy_url,
+            "validation.translation_proxy",
+        )
         if not model:
             raise ValueError(self._t("validation.funasr_model"))
         if max_silence != 0 and not 200 <= max_silence <= 6000:
@@ -2123,6 +2221,7 @@ class SettingsWindow(NSObject):
             ],
             funasr_realtime_model=model,
             funasr_realtime_ws_url=url,
+            funasr_realtime_proxy_url=asr_proxy_url,
             source_language=source_language,
             funasr_realtime_semantic_punctuation=(
                 self.semantic_punctuation.state()
@@ -2138,6 +2237,7 @@ class SettingsWindow(NSObject):
             ),
             translation_provider=provider["id"],
             api_base_url=self.translation_base_url.stringValue().strip(),
+            translation_proxy_url=translation_proxy_url,
             model=translation_model,
             translation_thinking=THINKING_OPTIONS[
                 self.translation_thinking.indexOfSelectedItem()
@@ -2160,6 +2260,10 @@ class SettingsWindow(NSObject):
             FUNASR_REGION_ORDER[self.asr_region.indexOfSelectedItem()]
         ]
         try:
+            proxy_url = self._proxy_url_from_field(
+                self.asr_proxy_url,
+                "validation.funasr_proxy",
+            )
             api_key = self._current_credential_value(
                 self.asr_key,
                 self.asr_key_revealed,
@@ -2189,7 +2293,11 @@ class SettingsWindow(NSObject):
 
         def run():
             try:
-                result = test_funasr_connection(url, api_key)
+                result = test_funasr_connection(
+                    url,
+                    api_key,
+                    proxy_url=proxy_url,
+                )
                 AppHelper.callAfter(
                     self._finish_asr_test,
                     result,
@@ -2269,6 +2377,7 @@ class SettingsWindow(NSObject):
                     target_lang=preferences.target_lang,
                     extra_body=extra_body,
                     thinking=thinking,
+                    proxy_url=preferences.translation_proxy_url,
                 )
                 AppHelper.callAfter(
                     self._finish_translation_test,

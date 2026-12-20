@@ -4,14 +4,20 @@ import httpx
 import websocket
 from openai import OpenAI
 
+from core.proxy import normalize_http_proxy, websocket_proxy_options
 from core.urls import is_local_url
 
 
-def test_funasr_connection(url: str, api_key: str) -> str:
+def test_funasr_connection(
+    url: str,
+    api_key: str,
+    proxy_url: str | None = None,
+) -> str:
     connection = websocket.create_connection(
         url,
         header=[f"Authorization: Bearer {api_key}"],
         timeout=10,
+        **websocket_proxy_options(proxy_url),
     )
     connection.close()
     return "API key accepted"
@@ -25,10 +31,13 @@ def test_translation_connection(
     target_lang: str,
     extra_body: dict | None,
     thinking: bool | None,
+    proxy_url: str | None = None,
 ) -> str:
     http_client = httpx.Client(
         timeout=10,
         verify=not is_local_url(base_url),
+        proxy=normalize_http_proxy(proxy_url),
+        trust_env=False,
     )
     try:
         client = OpenAI(

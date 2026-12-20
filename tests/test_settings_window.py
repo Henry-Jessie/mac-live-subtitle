@@ -52,12 +52,26 @@ class SettingsWindowTests(unittest.TestCase):
 
     def test_load_and_save_native_controls(self):
         self.settings.audio_capture_backend.selectItemAtIndex_(1)
+        self.settings.asr_proxy_url.setStringValue_(
+            "http://127.0.0.1:7890"
+        )
+        self.settings.translation_proxy_url.setStringValue_(
+            "http://127.0.0.1:7891"
+        )
         self.settings.translation_model.setStringValue_("updated-model")
         self.settings.translated_font.setIntegerValue_(22)
         self.settings.saveSettings_(None)
 
         preferences = self.store.load()
         self.assertEqual(preferences.audio_capture_backend, "blackhole")
+        self.assertEqual(
+            preferences.funasr_realtime_proxy_url,
+            "http://127.0.0.1:7890",
+        )
+        self.assertEqual(
+            preferences.translation_proxy_url,
+            "http://127.0.0.1:7891",
+        )
         self.assertEqual(preferences.model, "updated-model")
         self.assertEqual(preferences.translated_font_size, 22)
         self.assertTrue(self.saved[-1][1])
@@ -327,6 +341,11 @@ class SettingsWindowTests(unittest.TestCase):
             "Test Connection",
         )
 
+    def test_settings_panes_scroll_when_content_exceeds_screen(self):
+        for scroll_view in self.settings.pane_scroll_views.values():
+            self.assertTrue(scroll_view.hasVerticalScroller())
+            self.assertTrue(scroll_view.autohidesScrollers())
+
     def test_api_guide_buttons_open_official_pages(self):
         self.assertEqual(
             self.settings.asr_china_guide_button.title(),
@@ -368,9 +387,11 @@ class SettingsWindowTests(unittest.TestCase):
     def test_translation_primary_fields_use_full_width_layout(self):
         for control in (
             self.settings.asr_region,
+            self.settings.asr_proxy_url,
             self.settings.translation_provider,
             self.settings.target_language,
             self.settings.translation_key_control,
+            self.settings.translation_proxy_url,
         ):
             self.assertGreaterEqual(
                 control.fittingSize().width,
@@ -466,11 +487,13 @@ class SettingsWindowTests(unittest.TestCase):
             self.settings.asr_key,
             self.settings.asr_key_revealed,
             self.settings.asr_model,
+            self.settings.asr_proxy_url,
             self.settings.source_language,
             self.settings.max_silence,
             self.settings.translation_key,
             self.settings.translation_key_revealed,
             self.settings.translation_base_url,
+            self.settings.translation_proxy_url,
             self.settings.translation_model,
             self.settings.target_language,
             self.settings.temperature,
@@ -485,11 +508,13 @@ class SettingsWindowTests(unittest.TestCase):
             self.settings.asr_key,
             self.settings.asr_key_revealed,
             self.settings.asr_model,
+            self.settings.asr_proxy_url,
             self.settings.source_language,
             self.settings.max_silence,
             self.settings.translation_key,
             self.settings.translation_key_revealed,
             self.settings.translation_base_url,
+            self.settings.translation_proxy_url,
             self.settings.translation_model,
             self.settings.target_language,
             self.settings.temperature,
@@ -534,6 +559,9 @@ class SettingsWindowTests(unittest.TestCase):
         )
 
     def test_translation_test_passes_thinking_setting(self):
+        self.settings.translation_proxy_url.setStringValue_(
+            "http://127.0.0.1:7890"
+        )
         with (
             patch(
                 "ui_macos.settings_window.test_translation_connection",
@@ -552,8 +580,50 @@ class SettingsWindowTests(unittest.TestCase):
             test_connection.call_args.kwargs["thinking"]
         )
         self.assertEqual(
+            test_connection.call_args.kwargs["proxy_url"],
+            "http://127.0.0.1:7890",
+        )
+        self.assertEqual(
             self.settings.translation_test_result.stringValue(),
             "测试成功",
+        )
+
+    def test_asr_test_passes_proxy_setting(self):
+        self.settings.asr_proxy_url.setStringValue_(
+            "http://127.0.0.1:7890"
+        )
+        with (
+            patch(
+                "ui_macos.settings_window.test_funasr_connection",
+                return_value="API key accepted",
+            ) as test_connection,
+            patch("ui_macos.settings_window.threading.Thread") as thread,
+            patch(
+                "ui_macos.settings_window.AppHelper.callAfter",
+                side_effect=lambda callback, *args: callback(*args),
+            ),
+        ):
+            self.settings.testASR_(None)
+            thread.call_args.kwargs["target"]()
+
+        self.assertEqual(
+            test_connection.call_args.kwargs["proxy_url"],
+            "http://127.0.0.1:7890",
+        )
+        self.assertEqual(
+            self.settings.asr_test_result.stringValue(),
+            "API key accepted",
+        )
+
+    def test_invalid_proxy_is_rejected_in_selected_language(self):
+        self.settings.interface_language = "zh"
+        self.settings.asr_proxy_url.setStringValue_("socks5://127.0.0.1:7890")
+
+        self.settings.saveSettings_(None)
+
+        self.assertEqual(
+            self.settings.status_label.stringValue(),
+            "FunASR 代理必须是 HTTP 地址，例如 http://127.0.0.1:7890",
         )
 
 

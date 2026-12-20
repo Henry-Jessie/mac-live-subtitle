@@ -15,6 +15,7 @@ def make_settings(**overrides) -> PipelineSettings:
         "target_lang": "Chinese",
         "api_base_url": "https://api.example.test/v1",
         "api_key": None,
+        "translation_proxy_url": "",
         "model": "test-model",
         "translation_extra_body": None,
         "translation_temperature": 1.0,
@@ -23,6 +24,7 @@ def make_settings(**overrides) -> PipelineSettings:
         "funasr_realtime_model": "fun-asr-realtime",
         "funasr_realtime_ws_url": "wss://example.test/asr",
         "funasr_realtime_api_key": None,
+        "funasr_realtime_proxy_url": "",
         "funasr_realtime_event_log": "",
         "funasr_realtime_semantic_punctuation": True,
         "funasr_realtime_max_sentence_silence": 0,
@@ -116,6 +118,7 @@ class PipelineTests(unittest.TestCase):
         settings = make_settings(
             translation_enabled=True,
             api_key="translation-secret",
+            translation_proxy_url="http://127.0.0.1:7890",
         )
 
         with (
@@ -136,6 +139,10 @@ class PipelineTests(unittest.TestCase):
         pipeline._commit_translation("growing", translated)
 
         self.assertEqual(translated, "translated:growing")
+        self.assertEqual(
+            pipeline.translator.kwargs["proxy_url"],
+            "http://127.0.0.1:7890",
+        )
         self.assertEqual(
             pipeline.translator.calls,
             [

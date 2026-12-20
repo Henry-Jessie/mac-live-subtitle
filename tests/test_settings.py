@@ -15,6 +15,7 @@ class PipelineSettingsTests(unittest.TestCase):
             target_lang="Chinese",
             api_base_url="https://api.example.test/v1",
             api_key="translation-secret",
+            translation_proxy_url="http://proxy-user:proxy-pass@127.0.0.1:7890",
             model="test-model",
             translation_extra_body={"thinking": {"type": "disabled"}},
             translation_temperature=1.0,
@@ -23,6 +24,9 @@ class PipelineSettingsTests(unittest.TestCase):
             funasr_realtime_model="fun-asr-realtime",
             funasr_realtime_ws_url="wss://example.test/asr",
             funasr_realtime_api_key="asr-secret",
+            funasr_realtime_proxy_url=(
+                "http://asr-user:asr-pass@127.0.0.1:7890"
+            ),
             funasr_realtime_event_log="",
             funasr_realtime_semantic_punctuation=True,
             funasr_realtime_max_sentence_silence=0,
@@ -37,6 +41,8 @@ class PipelineSettingsTests(unittest.TestCase):
         )
         self.assertNotIn("translation-secret", repr(snapshot))
         self.assertNotIn("asr-secret", repr(snapshot))
+        self.assertNotIn("proxy-pass", repr(snapshot))
+        self.assertNotIn("asr-pass", repr(snapshot))
         with self.assertRaises(FrozenInstanceError):
             snapshot.model = "other"
 

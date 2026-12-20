@@ -56,6 +56,7 @@ class Pipeline:
                 target_lang=settings.target_lang,
                 base_url=settings.api_base_url,
                 api_key=settings.api_key,
+                proxy_url=settings.translation_proxy_url,
                 model=settings.model,
                 extra_body=settings.translation_extra_body,
                 temperature=settings.translation_temperature,

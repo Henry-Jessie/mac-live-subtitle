@@ -5,10 +5,23 @@ import re
 import threading
 import tiktoken
 
+from core.proxy import normalize_http_proxy
 from core.urls import is_local_url
 
+
 class Translator:
-    def __init__(self, api_key=None, base_url=None, model="MBZUAI-IFM/K2-Think-nothink", target_lang="Chinese", extra_body=None, temperature=1.0, debug=False, thinking=None):
+    def __init__(
+        self,
+        api_key=None,
+        base_url=None,
+        model="MBZUAI-IFM/K2-Think-nothink",
+        target_lang="Chinese",
+        extra_body=None,
+        temperature=1.0,
+        debug=False,
+        thinking=None,
+        proxy_url=None,
+    ):
         """
         Translates text using an LLM.
         
@@ -19,6 +32,7 @@ class Translator:
             target_lang: The target language for translation.
             thinking: DeepSeek V4 thinking mode — True/False to send
                 {"thinking": {"type": "enabled"/"disabled"}}, None to omit the field.
+            proxy_url: Optional HTTP proxy URL.
         """
         self.target_lang = target_lang
         self.model = model
@@ -39,7 +53,11 @@ class Translator:
 
         # Only disable SSL verification for local servers (Ollama, LM Studio, etc.)
         verify_ssl = not is_local_url(base_url)
-        http_client = httpx.Client(verify=verify_ssl)
+        http_client = httpx.Client(
+            verify=verify_ssl,
+            proxy=normalize_http_proxy(proxy_url),
+            trust_env=False,
+        )
         self.client = OpenAI(
             api_key=api_key,
             base_url=base_url,

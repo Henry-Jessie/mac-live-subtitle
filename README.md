@@ -69,6 +69,10 @@ matching WebSocket endpoint automatically. Advanced settings control sentence
 segmentation and the audio-capture backend. Interim translation is scheduled
 automatically, while complete sentences are translated immediately.
 
+The optional proxy field applies only to FunASR WebSocket traffic. Enter a full
+HTTP proxy URL such as `http://127.0.0.1:7890`, or leave it blank for a direct
+connection.
+
 ### Translation
 
 Translation is optional. Choose a target language and one provider:
@@ -79,6 +83,9 @@ Translation is optional. Choose a target language and one provider:
 
 Enter the provider API key and use **Test Connection** before saving. Turning
 translation off leaves the original-language subtitles enabled.
+
+Translation has a separate optional HTTP proxy field. It affects translation
+requests and their connection test without changing the FunASR connection.
 
 Transcription, translation, service-region, and audio-capture changes take
 effect the next time capture starts. Subtitle font, opacity, and pinning
@@ -125,6 +132,8 @@ to show it again.
   The directory uses mode `0700` and the file uses `0600`; other processes
   running as the same macOS user may still be able to read it.
 - The app does not read or modify existing Keychain items.
+- Proxy URLs are stored with ordinary application preferences. Avoid embedding
+  credentials unless the proxy requires them.
 
 ## Troubleshooting
 

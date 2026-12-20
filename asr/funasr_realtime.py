@@ -27,6 +27,7 @@ def run_funasr_realtime(pipeline) -> None:
     """
     import numpy as np
     import websocket
+    from core.proxy import websocket_proxy_options
 
     settings = pipeline.settings
     sr = int(settings.sample_rate)
@@ -47,6 +48,9 @@ def run_funasr_realtime(pipeline) -> None:
             "FunASR API key is not configured. "
             "Open Settings → Transcription and enter an API key."
         )
+    proxy_options = websocket_proxy_options(
+        settings.funasr_realtime_proxy_url
+    )
 
     headers = [f"Authorization: Bearer {api_key}"]
 
@@ -322,10 +326,11 @@ def run_funasr_realtime(pipeline) -> None:
                 session_started_at = time.time()
 
                 def _run_ws() -> None:
-                    try:
-                        ws_app.run_forever(ping_interval=10, ping_timeout=5)
-                    except TypeError:
-                        ws_app.run_forever()
+                    ws_app.run_forever(
+                        ping_interval=10,
+                        ping_timeout=5,
+                        **proxy_options,
+                    )
 
                 listener_thread = threading.Thread(target=_run_ws, daemon=True)
                 listener_thread.start()

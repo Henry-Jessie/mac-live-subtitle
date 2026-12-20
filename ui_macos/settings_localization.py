@@ -21,6 +21,7 @@ SETTINGS_STRINGS = {
         "common.hide_advanced": "Hide advanced settings",
         "common.api_access": "API Access",
         "common.api_key": "API Key",
+        "common.proxy": "Proxy",
         "common.test_connection": "Test Connection",
         "common.testing": "Testing…",
         "common.show_api_key": "Show API key",
@@ -53,6 +54,10 @@ SETTINGS_STRINGS = {
         "transcription.api_key_help": (
             "Stored only on this Mac. Use an API key from the selected "
             "service region."
+        ),
+        "transcription.proxy_help": (
+            "Optional HTTP proxy for FunASR WebSocket traffic. Leave blank "
+            "for a direct connection; for example, http://127.0.0.1:7890."
         ),
         "transcription.region": "Service region",
         "transcription.region_help": (
@@ -105,6 +110,10 @@ SETTINGS_STRINGS = {
             "Language used for translated subtitle output."
         ),
         "translation.api_key_help": "Stored only on this Mac.",
+        "translation.proxy_help": (
+            "Optional HTTP proxy for translation requests. Leave blank for "
+            "a direct connection; for example, http://127.0.0.1:7890."
+        ),
         "translation.base_url": "Base URL",
         "translation.base_url_help": "OpenAI-compatible API base URL.",
         "translation.model": "Model",
@@ -138,10 +147,18 @@ SETTINGS_STRINGS = {
         "thinking.true": "Enabled",
         "thinking.auto": "Default",
         "validation.funasr_model": "FunASR model is required",
+        "validation.funasr_proxy": (
+            "FunASR proxy must be an HTTP URL such as "
+            "http://127.0.0.1:7890"
+        ),
         "validation.maximum_silence": (
             "Max silence must be 0 or between 200 and 6000 ms"
         ),
         "validation.translation_model": "Translation model is required",
+        "validation.translation_proxy": (
+            "Translation proxy must be an HTTP URL such as "
+            "http://127.0.0.1:7890"
+        ),
         "validation.target_language": "Target language is required",
         "validation.temperature": "Temperature must be between 0 and 2",
         "validation.extra_body": (
@@ -162,6 +179,7 @@ SETTINGS_STRINGS = {
         "common.hide_advanced": "隐藏高级设置",
         "common.api_access": "API 访问",
         "common.api_key": "API Key",
+        "common.proxy": "代理",
         "common.test_connection": "测试连接",
         "common.testing": "正在测试…",
         "common.show_api_key": "显示 API Key",
@@ -185,6 +203,10 @@ SETTINGS_STRINGS = {
             "申请教程，不同地域的 API Key 不能混用。"
         ),
         "transcription.api_key_help": "仅保存在本机。请使用所选服务区域的 API Key。",
+        "transcription.proxy_help": (
+            "用于 FunASR WebSocket 的可选 HTTP 代理。留空时直连，例如 "
+            "http://127.0.0.1:7890。"
+        ),
         "transcription.region": "服务区域",
         "transcription.region_help": "请选择 API Key 所属的服务区域。",
         "transcription.region_china": "中国（北京）",
@@ -224,6 +246,10 @@ SETTINGS_STRINGS = {
         "translation.target_language": "目标语言",
         "translation.target_language_help": "翻译字幕使用的输出语言。",
         "translation.api_key_help": "仅保存在本机。",
+        "translation.proxy_help": (
+            "用于翻译请求的可选 HTTP 代理。留空时直连，例如 "
+            "http://127.0.0.1:7890。"
+        ),
         "translation.base_url": "基础地址",
         "translation.base_url_help": "兼容 OpenAI 接口的 API 基础地址。",
         "translation.model": "模型",
@@ -250,10 +276,16 @@ SETTINGS_STRINGS = {
         "thinking.true": "开启",
         "thinking.auto": "默认",
         "validation.funasr_model": "请填写 FunASR 模型",
+        "validation.funasr_proxy": (
+            "FunASR 代理必须是 HTTP 地址，例如 http://127.0.0.1:7890"
+        ),
         "validation.maximum_silence": (
             "最长静音必须为 0，或介于 200 到 6000 毫秒"
         ),
         "validation.translation_model": "请填写翻译模型",
+        "validation.translation_proxy": (
+            "翻译代理必须是 HTTP 地址，例如 http://127.0.0.1:7890"
+        ),
         "validation.target_language": "请填写目标语言",
         "validation.temperature": "温度必须介于 0 到 2",
         "validation.extra_body": "翻译附加参数必须是 JSON 对象",

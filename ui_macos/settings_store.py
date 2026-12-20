@@ -28,6 +28,7 @@ class Preferences:
     source_language: str
     funasr_realtime_model: str
     funasr_realtime_ws_url: str
+    funasr_realtime_proxy_url: str
     funasr_realtime_semantic_punctuation: bool
     funasr_realtime_max_sentence_silence: int
     funasr_realtime_multi_threshold: bool
@@ -37,6 +38,7 @@ class Preferences:
     translation_enabled: bool
     translation_provider: str
     api_base_url: str
+    translation_proxy_url: str
     model: str
     translation_thinking: str
     target_lang: str
@@ -57,6 +59,7 @@ DEFAULTS = {
     "transcription.funasr_realtime_ws_url": (
         "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
     ),
+    "transcription.funasr_realtime_proxy_url": "",
     "transcription.funasr_realtime_semantic_punctuation": True,
     "transcription.funasr_realtime_max_sentence_silence": 0,
     "transcription.funasr_realtime_multi_threshold": False,
@@ -66,6 +69,7 @@ DEFAULTS = {
     "translation.enabled": True,
     "translation.provider": "deepseek",
     "translation.base_url": "https://api.deepseek.com/v1",
+    "translation.proxy_url": "",
     "translation.model": "deepseek-v4-flash",
     "translation.thinking": "false",
     "translation.target_lang": "Simplified Chinese",
@@ -106,6 +110,9 @@ class SettingsStore:
             funasr_realtime_ws_url=self._string(
                 "transcription.funasr_realtime_ws_url"
             ),
+            funasr_realtime_proxy_url=self._string(
+                "transcription.funasr_realtime_proxy_url"
+            ),
             funasr_realtime_semantic_punctuation=self.defaults.boolForKey_(
                 "transcription.funasr_realtime_semantic_punctuation"
             ),
@@ -127,6 +134,7 @@ class SettingsStore:
             ),
             translation_provider=self._string("translation.provider"),
             api_base_url=self._string("translation.base_url"),
+            translation_proxy_url=self._string("translation.proxy_url"),
             model=self._string("translation.model"),
             translation_thinking=self._string("translation.thinking"),
             target_lang=self._string("translation.target_lang"),
@@ -162,6 +170,9 @@ class SettingsStore:
             "transcription.funasr_realtime_ws_url": (
                 preferences.funasr_realtime_ws_url
             ),
+            "transcription.funasr_realtime_proxy_url": (
+                preferences.funasr_realtime_proxy_url
+            ),
             "transcription.funasr_realtime_semantic_punctuation": (
                 preferences.funasr_realtime_semantic_punctuation
             ),
@@ -179,6 +190,7 @@ class SettingsStore:
             "translation.enabled": preferences.translation_enabled,
             "translation.provider": preferences.translation_provider,
             "translation.base_url": preferences.api_base_url,
+            "translation.proxy_url": preferences.translation_proxy_url,
             "translation.model": preferences.model,
             "translation.thinking": preferences.translation_thinking,
             "translation.target_lang": preferences.target_lang,
@@ -228,6 +240,7 @@ class SettingsStore:
             target_lang=preferences.target_lang,
             api_base_url=preferences.api_base_url or None,
             api_key=self.translation_key(preferences.translation_provider),
+            translation_proxy_url=preferences.translation_proxy_url,
             model=preferences.model,
             translation_extra_body=extra_body,
             translation_temperature=preferences.translation_temperature,
@@ -236,6 +249,9 @@ class SettingsStore:
             funasr_realtime_model=preferences.funasr_realtime_model,
             funasr_realtime_ws_url=preferences.funasr_realtime_ws_url,
             funasr_realtime_api_key=self.asr_key(),
+            funasr_realtime_proxy_url=(
+                preferences.funasr_realtime_proxy_url
+            ),
             funasr_realtime_event_log=preferences.funasr_realtime_event_log,
             funasr_realtime_semantic_punctuation=(
                 preferences.funasr_realtime_semantic_punctuation

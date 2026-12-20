@@ -116,6 +116,8 @@ class SettingsStoreTests(unittest.TestCase):
 
         self.assertEqual(settings.api_key, "translation-secret")
         self.assertEqual(settings.funasr_realtime_api_key, "asr-secret")
+        self.assertEqual(settings.translation_proxy_url, "")
+        self.assertEqual(settings.funasr_realtime_proxy_url, "")
         self.assertNotIn("translation-secret", defaults.values.values())
         self.assertNotIn("asr-secret", defaults.values.values())
 
@@ -132,6 +134,8 @@ class SettingsStoreTests(unittest.TestCase):
             translated_font_size=21,
             translation_provider="google",
             background_opacity=0.7,
+            funasr_realtime_proxy_url="http://127.0.0.1:7890",
+            translation_proxy_url="http://127.0.0.1:7891",
         )
         store.save(updated)
 
@@ -140,6 +144,22 @@ class SettingsStoreTests(unittest.TestCase):
         self.assertEqual(saved.translated_font_size, 21)
         self.assertEqual(saved.translation_provider, "google")
         self.assertEqual(saved.background_opacity, 0.7)
+        self.assertEqual(
+            saved.funasr_realtime_proxy_url,
+            "http://127.0.0.1:7890",
+        )
+        self.assertEqual(
+            saved.translation_proxy_url,
+            "http://127.0.0.1:7891",
+        )
+        self.assertEqual(
+            store.pipeline_settings().funasr_realtime_proxy_url,
+            "http://127.0.0.1:7890",
+        )
+        self.assertEqual(
+            store.pipeline_settings().translation_proxy_url,
+            "http://127.0.0.1:7891",
+        )
 
     def test_interface_language_defaults_to_english_and_persists(self):
         defaults = FakeDefaults()

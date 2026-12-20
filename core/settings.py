@@ -12,6 +12,7 @@ class PipelineSettings:
     target_lang: str
     api_base_url: str | None
     api_key: str | None = field(repr=False)
+    translation_proxy_url: str = field(repr=False)
     model: str
     translation_extra_body: dict[str, Any] | None
     translation_temperature: float
@@ -20,6 +21,7 @@ class PipelineSettings:
     funasr_realtime_model: str
     funasr_realtime_ws_url: str
     funasr_realtime_api_key: str | None = field(repr=False)
+    funasr_realtime_proxy_url: str = field(repr=False)
     funasr_realtime_event_log: str
     funasr_realtime_semantic_punctuation: bool
     funasr_realtime_max_sentence_silence: int
@@ -30,6 +32,10 @@ class PipelineSettings:
         print("[Config] Current settings:")
         print(f"  API Base URL: {self.api_base_url or '(default OpenAI)'}")
         print(f"  API Key Configured: {'yes' if self.api_key else 'no'}")
+        print(
+            "  Translation Proxy Configured: "
+            f"{'yes' if self.translation_proxy_url else 'no'}"
+        )
         print(f"  Model: {self.model}")
         thinking = {
             True: "enabled",
@@ -42,6 +48,10 @@ class PipelineSettings:
         print(f"  ASR Backend: {self.asr_backend}")
         print(f"  FunASR Realtime Model: {self.funasr_realtime_model}")
         print(f"  FunASR Realtime WS URL: {self.funasr_realtime_ws_url}")
+        print(
+            "  FunASR Realtime Proxy Configured: "
+            f"{'yes' if self.funasr_realtime_proxy_url else 'no'}"
+        )
         print(
             "  FunASR Realtime API Key Configured: "
             f"{'yes' if self.funasr_realtime_api_key else 'no'}"

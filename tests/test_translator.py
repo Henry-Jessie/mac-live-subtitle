@@ -8,7 +8,7 @@ from core.translator import Translator
 class TranslatorTests(unittest.TestCase):
     def test_provider_errors_propagate_to_pipeline(self):
         with (
-            patch("core.translator.httpx.Client"),
+            patch("core.translator.httpx.Client") as http_client_class,
             patch("core.translator.OpenAI") as openai_class,
             patch("core.translator.tiktoken.get_encoding"),
         ):
@@ -16,6 +16,7 @@ class TranslatorTests(unittest.TestCase):
                 api_key="translation-secret",
                 base_url="https://api.example.test/v1",
                 model="test-model",
+                proxy_url="http://127.0.0.1:7890",
             )
 
         openai_class.return_value.chat.completions.create.side_effect = (
@@ -28,6 +29,11 @@ class TranslatorTests(unittest.TestCase):
         self.assertEqual(
             openai_class.call_args.kwargs["max_retries"],
             0,
+        )
+        http_client_class.assert_called_once_with(
+            verify=True,
+            proxy="http://127.0.0.1:7890",
+            trust_env=False,
         )
 
     def test_context_can_be_committed_after_scheduler_accepts_result(self):

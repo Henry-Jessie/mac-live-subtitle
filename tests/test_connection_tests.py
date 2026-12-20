@@ -2,10 +2,34 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from core.connection_tests import test_translation_connection
+from core.connection_tests import (
+    test_funasr_connection,
+    test_translation_connection,
+)
 
 
 class ConnectionTests(unittest.TestCase):
+    @patch("core.connection_tests.websocket.create_connection")
+    def test_funasr_test_uses_configured_proxy(self, create_connection):
+        result = test_funasr_connection(
+            "wss://example.test/asr",
+            "secret",
+            proxy_url="http://proxy-user:proxy-pass@127.0.0.1:7890",
+        )
+
+        self.assertEqual(result, "API key accepted")
+        create_connection.assert_called_once_with(
+            "wss://example.test/asr",
+            header=["Authorization: Bearer secret"],
+            timeout=10,
+            http_proxy_host="127.0.0.1",
+            http_proxy_port=7890,
+            http_no_proxy=["__mac_live_subtitle_no_bypass__"],
+            proxy_type="http",
+            http_proxy_auth=("proxy-user", "proxy-pass"),
+        )
+        create_connection.return_value.close.assert_called_once_with()
+
     @patch("core.connection_tests.OpenAI")
     @patch("core.connection_tests.httpx.Client")
     def test_translation_test_uses_runtime_thinking_settings(
@@ -32,6 +56,7 @@ class ConnectionTests(unittest.TestCase):
             target_lang="Chinese",
             extra_body=extra_body,
             thinking=False,
+            proxy_url="http://127.0.0.1:7890",
         )
 
         self.assertEqual(result, "你好")
@@ -47,6 +72,12 @@ class ConnectionTests(unittest.TestCase):
             },
         )
         self.assertEqual(extra_body, {"custom": "value"})
+        http_client_class.assert_called_once_with(
+            timeout=10,
+            verify=True,
+            proxy="http://127.0.0.1:7890",
+            trust_env=False,
+        )
         http_client_class.return_value.close.assert_called_once_with()
 
     @patch("core.connection_tests.OpenAI")
