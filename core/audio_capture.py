@@ -6,7 +6,8 @@ import CoreMedia
 import numpy as np
 import objc
 import ScreenCaptureKit
-from Foundation import NSObject
+from AppKit import NSApplicationActivationPolicyRegular, NSWorkspace
+from Foundation import NSBundle, NSObject
 
 from core.blackhole_audio_capture import BlackHoleAudioCapture
 
@@ -64,9 +65,15 @@ class AudioCapture:
     ``step_size``.
     """
 
-    def __init__(self, sample_rate=16000, step_size=0.2):
+    def __init__(
+        self,
+        sample_rate=16000,
+        step_size=0.2,
+        target_app_bundle_id: str = "",
+    ):
         self.sample_rate = int(sample_rate)
         self.step_size = float(step_size)
+        self.target_app_bundle_id = (target_app_bundle_id or "").strip()
         self.running = False
         self.last_error = None
 
@@ -78,10 +85,33 @@ class AudioCapture:
 
         self._frames = None
         self._pending = np.empty(0, dtype=np.float32)
+        self._paused = False
+        self._buffer_lock = threading.Lock()
         self._stream = None
         self._delegate = None
         self._generation = 0
         self._dropped_frames = 0
+
+    def set_paused(self, paused: bool) -> None:
+        with self._buffer_lock:
+            self._paused = bool(paused)
+            self._pending = np.empty(0, dtype=np.float32)
+        self._drain_frames()
+
+    def _drain_frames(self) -> None:
+        frames = self._frames
+        if frames is None:
+            return
+        saw_stop = False
+        while True:
+            try:
+                item = frames.get_nowait()
+            except queue.Empty:
+                break
+            if item is _STOP:
+                saw_stop = True
+        if saw_stop:
+            self._wake_generator()
 
     def stop(self):
         self.running = False
@@ -141,15 +171,19 @@ class AudioCapture:
 
         sample_count = CoreMedia.CMSampleBufferGetNumSamples(sample_buffer)
         samples = np.frombuffer(raw, dtype=np.float32, count=sample_count)
-        if self._pending.size:
-            samples = np.concatenate((self._pending, samples))
+        with self._buffer_lock:
+            if self._paused:
+                self._pending = np.empty(0, dtype=np.float32)
+                return
+            if self._pending.size:
+                samples = np.concatenate((self._pending, samples))
 
-        offset = 0
-        while samples.size - offset >= self._block_size:
-            frame = samples[offset : offset + self._block_size].copy()
-            self._enqueue_frame(frame)
-            offset += self._block_size
-        self._pending = samples[offset:].copy()
+            offset = 0
+            while samples.size - offset >= self._block_size:
+                frame = samples[offset : offset + self._block_size].copy()
+                self._enqueue_frame(frame)
+                offset += self._block_size
+            self._pending = samples[offset:].copy()
 
     def _enqueue_frame(self, frame: np.ndarray):
         try:
@@ -197,14 +231,37 @@ class AudioCapture:
         if not displays:
             raise RuntimeError("ScreenCaptureKit found no active display")
 
-        content_filter = (
-            ScreenCaptureKit.SCContentFilter.alloc()
-            .initWithDisplay_excludingApplications_exceptingWindows_(
-                displays[0],
-                [],
-                [],
+        if self.target_app_bundle_id:
+            applications = list(content_result["content"].applications() or [])
+            matched = [
+                app
+                for app in applications
+                if str(app.bundleIdentifier() or "").strip()
+                == self.target_app_bundle_id
+            ]
+            if not matched:
+                raise RuntimeError(
+                    "Target application is not running: "
+                    f"{self.target_app_bundle_id}. Open it or switch audio "
+                    "source to All System Audio."
+                )
+            content_filter = (
+                ScreenCaptureKit.SCContentFilter.alloc()
+                .initWithDisplay_includingApplications_exceptingWindows_(
+                    displays[0],
+                    matched,
+                    [],
+                )
             )
-        )
+        else:
+            content_filter = (
+                ScreenCaptureKit.SCContentFilter.alloc()
+                .initWithDisplay_excludingApplications_exceptingWindows_(
+                    displays[0],
+                    [],
+                    [],
+                )
+            )
         configuration = ScreenCaptureKit.SCStreamConfiguration.alloc().init()
         configuration.setCapturesAudio_(True)
         configuration.setExcludesCurrentProcessAudio_(True)
@@ -255,9 +312,14 @@ class AudioCapture:
         if not self.running:
             return False
 
+        target_desc = (
+            f", app={self.target_app_bundle_id}"
+            if self.target_app_bundle_id
+            else ", app=all"
+        )
         print(
             "[ScreenCaptureKit] Capturing system audio "
-            f"(sr={self.sample_rate}, step={self.step_size}s, channels=1)"
+            f"(sr={self.sample_rate}, step={self.step_size}s, channels=1{target_desc})"
         )
         return True
 
@@ -282,7 +344,8 @@ class AudioCapture:
         """Yield fixed-size mono float32 system-audio frames."""
         self.last_error = None
         self._frames = queue.Queue(maxsize=16)
-        self._pending = np.empty(0, dtype=np.float32)
+        with self._buffer_lock:
+            self._pending = np.empty(0, dtype=np.float32)
         self._dropped_frames = 0
         self._generation += 1
         self.running = True
@@ -308,12 +371,42 @@ class AudioCapture:
             print("[ScreenCaptureKit] Generator stopped.")
 
 
-def create_audio_capture(backend: str, *, sample_rate: int, step_size: float):
+def list_capturable_applications() -> list[tuple[str, str]]:
+    """Return running regular GUI applications as (bundle_id, display_name).
+
+    Uses NSWorkspace so Settings can list apps without triggering a Screen
+    Recording permission prompt ahead of pipeline start.
+    """
+    own_bundle_id = str(NSBundle.mainBundle().bundleIdentifier() or "")
+    seen: dict[str, str] = {}
+    for app in NSWorkspace.sharedWorkspace().runningApplications() or []:
+        if app.activationPolicy() != NSApplicationActivationPolicyRegular:
+            continue
+        bundle_id = str(app.bundleIdentifier() or "").strip()
+        name = str(app.localizedName() or "").strip()
+        if not bundle_id or not name or bundle_id == own_bundle_id:
+            continue
+        seen[bundle_id] = name
+    return sorted(seen.items(), key=lambda item: item[1].casefold())
+
+
+def create_audio_capture(
+    backend: str,
+    *,
+    sample_rate: int,
+    step_size: float,
+    target_app_bundle_id: str = "",
+):
     normalized = backend.strip().lower()
     if normalized == "native":
-        capture_class = AudioCapture
-    elif normalized == "blackhole":
-        capture_class = BlackHoleAudioCapture
-    else:
-        raise ValueError(f"Unsupported audio capture backend: {backend!r}")
-    return capture_class(sample_rate=sample_rate, step_size=step_size)
+        return AudioCapture(
+            sample_rate=sample_rate,
+            step_size=step_size,
+            target_app_bundle_id=target_app_bundle_id,
+        )
+    if normalized == "blackhole":
+        return BlackHoleAudioCapture(
+            sample_rate=sample_rate,
+            step_size=step_size,
+        )
+    raise ValueError(f"Unsupported audio capture backend: {backend!r}")

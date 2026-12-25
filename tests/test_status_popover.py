@@ -73,6 +73,45 @@ class StatusPopoverTests(unittest.TestCase):
         self.assertEqual(self.opened, 1)
         self.assertEqual(self.quit, 1)
 
+    def test_unlock_item_replaces_subtitle_window_when_locked_and_localizes(self):
+        unlocked = []
+        self.popover.unlock_panel = lambda: unlocked.append(True)
+        self.popover.set_panel_locked(True)
+        titles = [
+            item.title()
+            for item in self.popover.menu.itemArray()
+            if not item.isSeparatorItem()
+        ]
+        self.assertEqual(
+            titles,
+            [
+                "Unlock Subtitle Window",
+                "Settings…",
+                "Quit",
+            ],
+        )
+        self.popover.showSubtitles_(None)
+        self.assertEqual(unlocked, [True])
+        self.assertEqual(self.panel.shows, 0)
+
+        self.popover.set_interface_language("zh")
+        zh_locked_titles = [
+            item.title()
+            for item in self.popover.menu.itemArray()
+            if not item.isSeparatorItem()
+        ]
+        self.assertEqual(zh_locked_titles, ["解锁字幕窗口", "设置…", "退出"])
+
+        self.popover.set_panel_locked(False)
+        zh_titles = [
+            item.title()
+            for item in self.popover.menu.itemArray()
+            if not item.isSeparatorItem()
+        ]
+        self.assertEqual(zh_titles, ["字幕窗口", "设置…", "退出"])
+        self.popover.showSubtitles_(None)
+        self.assertEqual(self.panel.shows, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

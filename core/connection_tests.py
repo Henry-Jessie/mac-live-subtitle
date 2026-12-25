@@ -1,4 +1,7 @@
+import json
 import re
+import time
+import uuid
 
 import httpx
 import websocket
@@ -12,6 +15,9 @@ def test_funasr_connection(
     url: str,
     api_key: str,
     proxy_url: str | None = None,
+    *,
+    model: str = "fun-asr-realtime",
+    sample_rate: int = 16000,
 ) -> str:
     connection = websocket.create_connection(
         url,
@@ -19,8 +25,68 @@ def test_funasr_connection(
         timeout=10,
         **websocket_proxy_options(proxy_url),
     )
-    connection.close()
-    return "API key accepted"
+    task_id = uuid.uuid4().hex
+    try:
+        connection.send(
+            json.dumps(
+                {
+                    "header": {
+                        "action": "run-task",
+                        "task_id": task_id,
+                        "streaming": "duplex",
+                    },
+                    "payload": {
+                        "task_group": "audio",
+                        "task": "asr",
+                        "function": "recognition",
+                        "model": (model or "fun-asr-realtime").strip(),
+                        "parameters": {
+                            "format": "pcm",
+                            "sample_rate": int(sample_rate),
+                        },
+                        "input": {},
+                    },
+                },
+                ensure_ascii=False,
+            )
+        )
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline:
+            raw = connection.recv()
+            if not raw:
+                break
+            try:
+                data = json.loads(raw)
+            except Exception:
+                continue
+            header = data.get("header") or {}
+            event = header.get("event")
+            if event == "task-started":
+                try:
+                    connection.send(
+                        json.dumps(
+                            {
+                                "header": {
+                                    "action": "finish-task",
+                                    "task_id": task_id,
+                                    "streaming": "duplex",
+                                },
+                                "payload": {"input": {}},
+                            },
+                            ensure_ascii=False,
+                        )
+                    )
+                except Exception:
+                    pass
+                return f"Connected ({model})"
+            if event == "task-failed":
+                code = (header.get("error_code") or "").strip()
+                message = (header.get("error_message") or "").strip()
+                detail = f"{code}: {message}" if code and message else (message or code or "task-failed")
+                raise RuntimeError(detail)
+        raise TimeoutError("Timed out waiting for task-started")
+    finally:
+        connection.close()
 
 
 def test_translation_connection(

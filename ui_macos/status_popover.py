@@ -11,6 +11,7 @@ from AppKit import (
 from Foundation import NSObject
 
 from core.application_controller import ApplicationState
+from ui_macos.settings_localization import settings_text
 
 
 class StatusPopover(NSObject):
@@ -22,12 +23,17 @@ class StatusPopover(NSObject):
         subtitle_panel,
         open_settings,
         quit_application,
+        unlock_panel=None,
+        interface_language: str = "en",
         create_status_item: bool = True,
     ):
         self.controller = controller
         self.subtitle_panel = subtitle_panel
         self.open_settings = open_settings
         self.quit_application = quit_application
+        self.unlock_panel = unlock_panel
+        self.interface_language = interface_language
+        self.panel_locked = False
         self.status_item = None
         self.status_button = None
 
@@ -36,15 +42,15 @@ class StatusPopover(NSObject):
         self.menu.setDelegate_(self)
 
         self.subtitle_item = self._menu_item(
-            "Subtitle Window",
+            self._t("menu.subtitle_window"),
             "showSubtitles:",
         )
         self.settings_item = self._menu_item(
-            "Settings…",
+            self._t("menu.settings"),
             "openSettings:",
         )
         self.quit_item = self._menu_item(
-            "Quit",
+            self._t("menu.quit"),
             "quitApplication:",
         )
         self.menu.addItem_(self.subtitle_item)
@@ -62,6 +68,31 @@ class StatusPopover(NSObject):
             self.status_item.setMenu_(self.menu)
         self.refresh(self.controller.state)
         return self
+
+    @objc.python_method
+    def _t(self, key: str) -> str:
+        return settings_text(self.interface_language, key)
+
+    @objc.python_method
+    def _update_subtitle_item_title(self) -> None:
+        key = (
+            "menu.unlock_panel"
+            if self.panel_locked
+            else "menu.subtitle_window"
+        )
+        self.subtitle_item.setTitle_(self._t(key))
+
+    @objc.python_method
+    def set_interface_language(self, language: str) -> None:
+        self.interface_language = language
+        self._update_subtitle_item_title()
+        self.settings_item.setTitle_(self._t("menu.settings"))
+        self.quit_item.setTitle_(self._t("menu.quit"))
+
+    @objc.python_method
+    def set_panel_locked(self, locked: bool) -> None:
+        self.panel_locked = bool(locked)
+        self._update_subtitle_item_title()
 
     @objc.python_method
     def _menu_item(
@@ -108,7 +139,16 @@ class StatusPopover(NSObject):
         self.refresh(self.controller.state)
 
     def showSubtitles_(self, _sender) -> None:
+        if self.panel_locked and self.unlock_panel is not None:
+            self.unlock_panel()
+            return
         self.subtitle_panel.show()
+
+    def unlockPanel_(self, _sender) -> None:
+        if self.unlock_panel is not None:
+            self.unlock_panel()
+        else:
+            self.subtitle_panel.show()
 
     def openSettings_(self, _sender) -> None:
         self.open_settings()

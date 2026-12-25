@@ -1,8 +1,22 @@
+import re
 import sys
 from pathlib import Path
 
 from setuptools import setup
 from py2app.build_app import py2app as py2app_command
+
+
+def _read_project_version() -> str:
+    pyproject = (Path(__file__).resolve().parent / "pyproject.toml").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, flags=re.MULTILINE)
+    if not match:
+        raise RuntimeError("Cannot find version in pyproject.toml")
+    return match.group(1)
+
+
+PROJECT_VERSION = _read_project_version()
 
 
 class AppBuild(py2app_command):
@@ -55,8 +69,8 @@ OPTIONS = {
         "CFBundleName": "Mac Live Subtitle",
         "CFBundleDisplayName": "Mac Live Subtitle",
         "CFBundleIdentifier": "com.henryjessie.MacLiveSubtitle",
-        "CFBundleShortVersionString": "0.1.0",
-        "CFBundleVersion": "1",
+        "CFBundleShortVersionString": PROJECT_VERSION,
+        "CFBundleVersion": PROJECT_VERSION,
         "LSApplicationCategoryType": "public.app-category.utilities",
         "LSMinimumSystemVersion": "13.0",
         "LSUIElement": True,
@@ -74,7 +88,7 @@ OPTIONS = {
 
 setup(
     name="Mac Live Subtitle",
-    version="0.1.0",
+    version=PROJECT_VERSION,
     app=APP,
     options={"py2app": OPTIONS},
     cmdclass={"py2app": AppBuild},

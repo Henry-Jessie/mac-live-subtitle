@@ -1,9 +1,10 @@
 import unittest
+from unittest.mock import MagicMock, patch
 
 from AppKit import NSApplication
 
 from tests.test_settings_store import FakeCredentials, FakeDefaults
-from ui_macos.application import ApplicationDelegate, _build_main_menu
+from ui_macos.application import ApplicationDelegate, _build_main_menu, main
 from ui_macos.settings_store import SettingsStore
 
 
@@ -90,6 +91,103 @@ class ApplicationDelegateTests(unittest.TestCase):
         )
         self.assertTrue(
             all(item.target() is None for item in edit_menu.itemArray())
+        )
+
+    def test_lock_and_unlock_flow_restores_panel_and_menu_state(self):
+        self.delegate.subtitle_panel.toolbar_target.toggleClickThrough_(None)
+        self.assertTrue(self.delegate.subtitle_panel.click_through)
+        self.assertTrue(self.delegate.subtitle_panel.toolbar.isHidden())
+        self.assertEqual(
+            self.delegate.status_popover.subtitle_item.title(),
+            "Unlock Subtitle Window",
+        )
+
+        # Clicking the unified menu item unlocks and restores the panel
+        self.delegate.status_popover.showSubtitles_(None)
+        self.assertFalse(self.delegate.subtitle_panel.click_through)
+        self.assertFalse(self.delegate.subtitle_panel.toolbar.isHidden())
+        self.assertEqual(
+            self.delegate.status_popover.subtitle_item.title(),
+            "Subtitle Window",
+        )
+
+        # Reopening the app also unlocks a locked panel
+        self.delegate.subtitle_panel.set_click_through(True)
+        self.delegate.applicationShouldHandleReopen_hasVisibleWindows_(
+            self.app,
+            True,
+        )
+        self.assertFalse(self.delegate.subtitle_panel.click_through)
+
+    def test_settings_saved_syncs_translation_enabled_to_panel(self):
+        from dataclasses import replace
+        from core.application_controller import ApplicationState
+
+        preferences = self.delegate.settings_store.load()
+        self.delegate.settings_saved(
+            replace(preferences, translation_enabled=False),
+            True,
+        )
+        self.assertFalse(self.delegate.subtitle_panel.translation_enabled)
+        self.assertFalse(self.delegate.subtitle_panel.mode_button.isEnabled())
+
+        # While a pipeline is running, saving translation_enabled does not
+        # desynchronize the active panel before the next start.
+        self.delegate.controller.lifecycle.state = ApplicationState.RUNNING
+        self.delegate.settings_saved(
+            replace(preferences, translation_enabled=True),
+            True,
+        )
+        self.assertFalse(self.delegate.subtitle_panel.translation_enabled)
+
+    def test_main_registers_initial_tooltip_delay_before_creating_app(self):
+        events = []
+
+        class _FakeDefaults:
+            def registerDefaults_(self, mapping):
+                events.append(("registerDefaults", dict(mapping)))
+
+        class _FakeDefaultsClass:
+            @staticmethod
+            def standardUserDefaults():
+                return _FakeDefaults()
+
+        fake_app = MagicMock()
+
+        class _FakeAppClass:
+            @staticmethod
+            def sharedApplication():
+                events.append(("sharedApplication", None))
+                return fake_app
+
+        fake_delegate = MagicMock()
+        fake_delegate.init.return_value = fake_delegate
+        fake_delegate.configure.return_value = fake_delegate
+
+        class _FakeDelegateClass:
+            @staticmethod
+            def alloc():
+                return fake_delegate
+
+        with (
+            patch("ui_macos.application.NSUserDefaults", _FakeDefaultsClass),
+            patch("ui_macos.application.NSApplication", _FakeAppClass),
+            patch("ui_macos.application._build_main_menu", return_value="menu"),
+            patch(
+                "ui_macos.application.ApplicationDelegate",
+                _FakeDelegateClass,
+            ),
+            patch("ui_macos.application.signal.signal"),
+            patch("ui_macos.application.AppHelper.runEventLoop"),
+        ):
+            main()
+
+        self.assertEqual(
+            events[:2],
+            [
+                ("registerDefaults", {"NSInitialToolTipDelay": 350}),
+                ("sharedApplication", None),
+            ],
         )
 
 

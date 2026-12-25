@@ -9,7 +9,7 @@ from AppKit import (
     NSMenu,
     NSMenuItem,
 )
-from Foundation import NSLog, NSObject
+from Foundation import NSLog, NSObject, NSUserDefaults
 from PyObjCTools import AppHelper
 
 from core.application_controller import ApplicationState
@@ -45,26 +45,35 @@ class ApplicationDelegate(NSObject):
         if self.settings_store is None:
             self.settings_store = SettingsStore()
         preferences = self.settings_store.load()
+        language = self.settings_store.interface_language()
         self.subtitle_panel = SubtitlePanel(
             original_font_size=preferences.original_font_size,
             translated_font_size=preferences.translated_font_size,
             always_on_top=preferences.always_on_top,
             background_opacity=preferences.background_opacity,
+            translation_enabled=preferences.translation_enabled,
+            display_mode=preferences.display_mode,
+            show_timestamps=preferences.show_timestamps,
+            interface_language=language,
             autosave_name=self.panel_autosave_name,
         )
         self.controller = NativeApplicationController(
             self.settings_store,
             self.subtitle_panel,
+            interface_language=language,
         )
         self.settings_window = SettingsWindow.alloc().init().configure(
             store=self.settings_store,
             saved_callback=self.settings_saved,
+            language_changed_callback=self.interface_language_changed,
         )
         self.status_popover = StatusPopover.alloc().init().configure(
             controller=self.controller,
             subtitle_panel=self.subtitle_panel,
             open_settings=self.open_settings,
             quit_application=self.quit_application,
+            unlock_panel=self.unlock_subtitle_panel,
+            interface_language=language,
             create_status_item=self.create_status_item,
         )
         self.subtitle_panel.configure_controls(
@@ -72,6 +81,8 @@ class ApplicationDelegate(NSObject):
             stop=self.controller.stop,
             open_settings=self.open_settings,
             pin_changed=self.subtitle_pin_changed,
+            display_mode_changed=self.subtitle_display_mode_changed,
+            click_through_changed=self.subtitle_click_through_changed,
         )
         self.controller.state_changed = self.application_state_changed
         self.started = True
@@ -84,9 +95,25 @@ class ApplicationDelegate(NSObject):
         self.subtitle_panel.refresh_controls(state)
 
     @objc.python_method
+    def interface_language_changed(self, language: str) -> None:
+        self.subtitle_panel.set_interface_language(language)
+        self.status_popover.set_interface_language(language)
+        self.controller.set_interface_language(language)
+
+    @objc.python_method
     def open_settings(self) -> None:
         NSApp.activateIgnoringOtherApps_(True)
         self.settings_window.show()
+
+    @objc.python_method
+    def unlock_subtitle_panel(self) -> None:
+        self.subtitle_panel.set_click_through(False)
+        self.subtitle_panel.show()
+        NSApp.activateIgnoringOtherApps_(True)
+
+    @objc.python_method
+    def subtitle_click_through_changed(self, locked: bool) -> None:
+        self.status_popover.set_panel_locked(locked)
 
     @objc.python_method
     def subtitle_pin_changed(self, enabled: bool) -> None:
@@ -98,14 +125,32 @@ class ApplicationDelegate(NSObject):
         self.settings_window.set_always_on_top(enabled)
 
     @objc.python_method
+    def subtitle_display_mode_changed(self, mode: str) -> None:
+        preferences = replace(
+            self.settings_store.load(),
+            display_mode=mode,
+        )
+        self.settings_store.save(preferences)
+        self.settings_window.set_display_mode(mode)
+
+    @objc.python_method
     def settings_saved(self, preferences, persisted: bool) -> None:
         self.subtitle_panel.apply_display_preferences(
             original_font_size=preferences.original_font_size,
             translated_font_size=preferences.translated_font_size,
             always_on_top=preferences.always_on_top,
             background_opacity=preferences.background_opacity,
+            display_mode=preferences.display_mode,
+            show_timestamps=preferences.show_timestamps,
         )
         if persisted:
+            if self.controller.state in {
+                ApplicationState.IDLE,
+                ApplicationState.FAILED,
+            }:
+                self.subtitle_panel.set_translation_enabled(
+                    preferences.translation_enabled
+                )
             self.status_popover.refresh(self.controller.state)
 
     @objc.python_method
@@ -125,6 +170,8 @@ class ApplicationDelegate(NSObject):
         _application,
         _has_visible_windows,
     ):
+        if self.subtitle_panel.click_through:
+            self.subtitle_panel.set_click_through(False)
         self.subtitle_panel.show()
         self.status_popover.refresh(self.controller.state)
         return True
@@ -168,6 +215,9 @@ def _build_main_menu():
 
 def main() -> None:
     global _delegate
+    NSUserDefaults.standardUserDefaults().registerDefaults_(
+        {"NSInitialToolTipDelay": 350}
+    )
     application = NSApplication.sharedApplication()
     application.setActivationPolicy_(
         NSApplicationActivationPolicyAccessory

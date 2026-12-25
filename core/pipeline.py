@@ -38,31 +38,44 @@ class Pipeline:
         self.events = events
         self.running = True
         self._pause_evt = threading.Event()
+        self._stop_evt = threading.Event()
         self.supports_soft_pause = settings.asr_backend == "funasr_realtime"
 
         settings.print_summary()
 
+        capture_kwargs = {
+            "sample_rate": settings.sample_rate,
+            "step_size": settings.streaming_step_size,
+        }
+        if settings.audio_target_app_bundle_id:
+            capture_kwargs["target_app_bundle_id"] = (
+                settings.audio_target_app_bundle_id
+            )
         self.audio = create_audio_capture(
             settings.audio_capture_backend,
-            sample_rate=settings.sample_rate,
-            step_size=settings.streaming_step_size,
+            **capture_kwargs,
         )
 
         self.translation_enabled = settings.translation_enabled
 
         # LLM client needed only when translation is on
         if settings.translation_enabled:
-            self.translator = Translator(
-                target_lang=settings.target_lang,
-                base_url=settings.api_base_url,
-                api_key=settings.api_key,
-                proxy_url=settings.translation_proxy_url,
-                model=settings.model,
-                extra_body=settings.translation_extra_body,
-                temperature=settings.translation_temperature,
-                debug=self._translation_debug_enabled(),
-                thinking=settings.translation_thinking,
-            )
+            translator_kwargs = {
+                "target_lang": settings.target_lang,
+                "base_url": settings.api_base_url,
+                "api_key": settings.api_key,
+                "proxy_url": settings.translation_proxy_url,
+                "model": settings.model,
+                "extra_body": settings.translation_extra_body,
+                "temperature": settings.translation_temperature,
+                "debug": self._translation_debug_enabled(),
+                "thinking": settings.translation_thinking,
+            }
+            if settings.translation_custom_prompt:
+                translator_kwargs["custom_prompt"] = (
+                    settings.translation_custom_prompt
+                )
+            self.translator = Translator(**translator_kwargs)
         else:
             self.translator = None
 
@@ -75,10 +88,17 @@ class Pipeline:
 
     def stop(self):
         self.running = False
+        self._stop_evt.set()
         try:
             self._pause_evt.clear()
         except Exception:
             pass
+        set_paused = getattr(self.audio, "set_paused", None)
+        if callable(set_paused):
+            try:
+                set_paused(False)
+            except Exception:
+                pass
         try:
             self.audio.stop()
         except Exception:
@@ -94,11 +114,18 @@ class Pipeline:
         if not self.supports_soft_pause:
             return
         self._pause_evt.set()
+        set_paused = getattr(self.audio, "set_paused", None)
+        if callable(set_paused):
+            set_paused(True)
+        self._signal_audio_level(0.0)
 
     def resume(self):
         """Resume from soft pause when supported."""
         if not self.supports_soft_pause:
             return
+        set_paused = getattr(self.audio, "set_paused", None)
+        if callable(set_paused):
+            set_paused(False)
         self._pause_evt.clear()
 
     def _translation_debug_enabled(self) -> bool:
@@ -135,6 +162,21 @@ class Pipeline:
             return
         self.events.on_status(msg, int(timeout_ms))
 
+    def _signal_audio_level(self, level: float) -> None:
+        callback = getattr(self.events, "on_audio_level", None)
+        if callback is not None:
+            callback(max(0.0, min(1.0, float(level))))
+
+    def _signal_sentence_timing(
+        self,
+        chunk_id: int,
+        begin_ms: int | None,
+        end_ms: int | None,
+    ) -> None:
+        callback = getattr(self.events, "on_sentence_timing", None)
+        if callback is not None:
+            callback(chunk_id, begin_ms, end_ms)
+
     def processing_loop(self):
         try:
             backend = (self.settings.asr_backend or "").strip().lower()
@@ -150,4 +192,11 @@ class Pipeline:
         except Exception as e:
             self._signal_error(f"Pipeline error: {type(e).__name__}: {e}")
         finally:
+            self._signal_audio_level(0.0)
+            close_translator = getattr(self.translator, "close", None)
+            if callable(close_translator):
+                try:
+                    close_translator()
+                except Exception:
+                    pass
             self.events.on_stopped()

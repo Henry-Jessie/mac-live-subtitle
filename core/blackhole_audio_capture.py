@@ -46,11 +46,19 @@ class BlackHoleAudioCapture:
         self.step_size = float(step_size)
         self.running = False
         self.last_error = None
+        self._paused = False
+        self._discard_next = False
         self._block_size = int(self.sample_rate * self.step_size)
         if self._block_size <= 0:
             raise ValueError(
                 f"Invalid step_size={self.step_size} for sample_rate={self.sample_rate}"
             )
+
+    def set_paused(self, paused: bool) -> None:
+        is_paused = bool(paused)
+        self._paused = is_paused
+        if is_paused:
+            self._discard_next = True
 
     def stop(self):
         self.running = False
@@ -100,6 +108,11 @@ class BlackHoleAudioCapture:
                     data, overflowed = stream.read(self._block_size)
                     if overflowed:
                         print("[BlackHole] Input overflow")
+                    if self._paused:
+                        continue
+                    if self._discard_next:
+                        self._discard_next = False
+                        continue
                     if channels == 1:
                         yield data.reshape(-1)
                     else:

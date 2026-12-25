@@ -29,11 +29,11 @@ available as a compatibility mode for protected players such as Apple TV.
 
 ## Highlights
 
-- Native AppKit menu-bar app and floating subtitle panel.
-- Native ScreenCaptureKit audio capture with optional BlackHole compatibility.
-- Streaming FunASR Realtime transcription with interim and final results.
-- Optional DeepSeek, Gemini, or custom OpenAI-compatible translation.
-- Play, pause, stop, pin, opacity, font, and bilingual-settings controls.
+- Native AppKit menu-bar app and dark-glass HUD floating subtitle panel with live status and audio-level indicator.
+- Native ScreenCaptureKit system-wide or single-app audio capture, plus optional BlackHole compatibility.
+- Alibaba Cloud Model Studio streaming ASR with **Qwen-Audio 3.1 Flash Streaming (recommended)** and custom DashScope model support, optional dedicated Workspace endpoints, VAD profiles, hotword vocabulary IDs, and `stash` preview.
+- Optional DeepSeek, Gemini, or custom OpenAI-compatible translation with custom glossary/context guidance.
+- Bilingual / Translation-only / Original-only layout toggle, copy & export (SRT / Markdown), click-through lock, pin, timestamps toggle, and full app EN/ZH localization.
 
 ## Demo
 
@@ -58,18 +58,21 @@ Open **Settings** from the menu-bar menu or the subtitle-window gear button.
 
 ### Transcription
 
-FunASR Realtime requires an Alibaba Cloud Model Studio API key:
+Real-time ASR uses Alibaba Cloud Model Studio WebSocket APIs and requires an API key:
 
 - [China API key guide](https://help.aliyun.com/zh/model-studio/get-api-key)
 - [International API key guide](https://www.alibabacloud.com/help/en/model-studio/get-api-key)
 
 Under **Settings → Transcription**, choose China (Beijing) or International
-(Singapore), then enter a key from the same region. The app selects the
-matching WebSocket endpoint automatically. Advanced settings control sentence
-segmentation and the audio-capture backend. Interim translation is scheduled
-automatically, while complete sentences are translated immediately.
+(Singapore) and select **Qwen-Audio 3.1 Flash Streaming** (default) or choose
+**Custom model…** to enter another DashScope model ID (such as
+`fun-asr-realtime`), then enter a key from the same region. Under **Audio &
+Language**, you can choose all system audio or isolate a single running app.
+Advanced settings support optional Workspace ID (for dedicated
+`maas.aliyuncs.com` endpoints), near/far-field VAD profiles, precompiled
+hotword `vocabulary_id`, and segmentation knobs.
 
-The optional proxy field applies only to FunASR WebSocket traffic. Enter a full
+The optional proxy field applies only to ASR WebSocket traffic. Enter a full
 HTTP proxy URL such as `http://127.0.0.1:7890`, or leave it blank for a direct
 connection.
 
@@ -77,9 +80,9 @@ connection.
 
 Translation is optional. Choose a target language and one provider:
 
-- [DeepSeek](https://platform.deepseek.com/api_keys)
-- [Gemini](https://aistudio.google.com/app/apikey)
-- **Custom** — enter an OpenAI-compatible Base URL and model name.
+- [DeepSeek](https://platform.deepseek.com/api_keys) (`deepseek-flash` default, `deepseek-v4-pro`, or custom model)
+- [Gemini](https://aistudio.google.com/app/apikey) (`gemini-helium` default, or custom model)
+- **Custom** — enter an OpenAI-compatible Base URL and model name directly in the main card.
 
 Enter the provider API key and use **Test Connection** before saving. Turning
 translation off leaves the original-language subtitles enabled.
@@ -115,6 +118,9 @@ treats the virtual input as a microphone device.
 |:--|:--|
 | Play / Pause | Start, pause, or resume the current session |
 | Stop | Close the current ASR and translation session |
+| Display Mode | Choose Bilingual, Translation Only, or Original Only from the menu |
+| Export / Clear | Copy all subtitles, export SRT or Markdown, or clear the panel |
+| Click-through Lock | Ignore mouse clicks over fullscreen video; unlock from the menu bar |
 | Pin | Keep the subtitle panel above other windows |
 
 Drag the panel's top strip to move it and its edges or corners to resize it.
@@ -174,7 +180,7 @@ Region-specific keys cannot be used with another service region.
 
 Confirm that translation is enabled, the selected provider has an API key,
 and the target language is filled in. Custom providers also require a Base
-URL and model name under Advanced.
+URL and model name.
 
 </details>
 
@@ -200,8 +206,8 @@ uv run python app.py
 uv run python -m unittest discover -s tests
 ```
 
-Release maintainers can build, sign, archive, and verify `v0.1.0` with
-`./scripts/package_release.sh 0.1.0`; the configured signing identity is
+Release maintainers can build, sign, archive, and verify `v1.0.0` with
+`./scripts/package_release.sh 1.0.0`; the configured signing identity is
 required.
 
 ## Acknowledgments

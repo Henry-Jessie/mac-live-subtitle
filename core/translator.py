@@ -21,6 +21,7 @@ class Translator:
         debug=False,
         thinking=None,
         proxy_url=None,
+        custom_prompt="",
     ):
         """
         Translates text using an LLM.
@@ -39,6 +40,7 @@ class Translator:
         self.extra_body = extra_body if isinstance(extra_body, dict) else None
         self.temperature = float(temperature) if temperature is not None else 1.0
         self.thinking = thinking if thinking in (True, False) else None
+        self.custom_prompt = (custom_prompt or "").strip()
         
         if not api_key:
             if is_local_url(base_url):
@@ -53,7 +55,7 @@ class Translator:
 
         # Only disable SSL verification for local servers (Ollama, LM Studio, etc.)
         verify_ssl = not is_local_url(base_url)
-        http_client = httpx.Client(
+        self._http_client = httpx.Client(
             verify=verify_ssl,
             proxy=normalize_http_proxy(proxy_url),
             trust_env=False,
@@ -61,7 +63,7 @@ class Translator:
         self.client = OpenAI(
             api_key=api_key,
             base_url=base_url,
-            http_client=http_client,
+            http_client=self._http_client,
             max_retries=0,
         )
         
@@ -95,6 +97,11 @@ class Translator:
             "4. If TEXT is already in TARGET_LANG, output it as-is.\n"
             "5. Output ONLY the translation, nothing else."
         )
+        if self.custom_prompt:
+            self._translate_system_prompt += (
+                "\n\nAdditional domain & glossary instructions:\n"
+                f"{self.custom_prompt}"
+            )
 
         # Variant for interim translations of still-growing sentences:
         # same rules, plus an explicit incomplete-fragment note. Interim
@@ -108,11 +115,16 @@ class Translator:
         if debug:
             print(f"[Translator] translate system_prompt:\n{self._translate_system_prompt}")
 
+    def close(self) -> None:
+        client = getattr(self, "_http_client", None)
+        if client is not None:
+            client.close()
+
     def _count_tokens(self, text):
         return len(self._encoding.encode(text))
 
     def _format_context_pair(self, source, translation):
-        return f"Source: \"{source}\"\\nTranslation: \"{translation}\"\\n"
+        return f'Source: "{source}"\nTranslation: "{translation}"\n'
 
     def commit_translation(self, source, translation, max_tokens=500):
         with self._context_lock:
@@ -131,8 +143,9 @@ class Translator:
 
     def _strip_thinking(self, text):
         """Remove <think>...</think> tags from response (for reasoning models)"""
-        # Remove think tags and their content
-        cleaned = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL)
+        cleaned = re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL)
+        # Also drop an unclosed trailing <think> block if streaming/truncated.
+        cleaned = re.sub(r"<think>.*$", "", cleaned, flags=re.DOTALL)
         return cleaned.strip()
 
     def _merged_extra_body(self):
@@ -210,8 +223,10 @@ class Translator:
         extra_body = self._merged_extra_body()
         if extra_body:
             create_kwargs["extra_body"] = extra_body
+
         response = self.client.chat.completions.create(**create_kwargs)
-        raw_result = response.choices[0].message.content.strip()
+        raw_result = (response.choices[0].message.content or "").strip()
+
         if debug:
             print(f"[Translator] translate raw_result={self._trim_for_log(raw_result)}")
         # Strip thinking tags if present
@@ -219,6 +234,9 @@ class Translator:
 
         if debug:
             print(f"[Translator] translate normalized={self._trim_for_log(result)}")
+
+        if not result:
+            raise RuntimeError("Empty translation response")
 
         if not interim and record_context:
             self.commit_translation(text, result)

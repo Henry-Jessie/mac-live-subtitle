@@ -74,6 +74,84 @@ class TranslatorTests(unittest.TestCase):
             [("hello", "你好", 1)],
         )
 
+    def test_context_pair_uses_real_newlines_and_custom_prompt(self):
+        with (
+            patch("core.translator.httpx.Client") as http_client_class,
+            patch("core.translator.OpenAI"),
+            patch("core.translator.tiktoken.get_encoding"),
+        ):
+            translator = Translator(
+                api_key="translation-secret",
+                base_url="https://api.example.test/v1",
+                model="test-model",
+                custom_prompt="Keep KV Cache in English",
+            )
+
+        pair = translator._format_context_pair("hello", "你好")
+        self.assertEqual(pair, 'Source: "hello"\nTranslation: "你好"\n')
+        self.assertNotIn("\\n", pair)
+        self.assertIn("Keep KV Cache in English", translator._translate_system_prompt)
+        translator.close()
+        http_client_class.return_value.close.assert_called_once_with()
+
+    def test_empty_or_none_content_raises_runtime_error(self):
+        for content in (None, "", "   ", "<think>only thoughts</think>"):
+            response = SimpleNamespace(
+                choices=[
+                    SimpleNamespace(message=SimpleNamespace(content=content))
+                ]
+            )
+            with (
+                patch("core.translator.httpx.Client"),
+                patch("core.translator.OpenAI") as openai_class,
+                patch("core.translator.tiktoken.get_encoding"),
+            ):
+                openai_class.return_value.chat.completions.create.return_value = (
+                    response
+                )
+                translator = Translator(
+                    api_key="translation-secret",
+                    base_url="https://api.example.test/v1",
+                    model="test-model",
+                )
+
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "Empty translation response",
+            ):
+                translator.translate("hello", record_context=False)
+
+    def test_translate_strips_think_tags_and_uses_non_streaming(self):
+        response = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content="<think>reasoning</think>你好世界"
+                    )
+                )
+            ]
+        )
+        with (
+            patch("core.translator.httpx.Client"),
+            patch("core.translator.OpenAI") as openai_class,
+            patch("core.translator.tiktoken.get_encoding"),
+        ):
+            openai_class.return_value.chat.completions.create.return_value = (
+                response
+            )
+            translator = Translator(
+                api_key="translation-secret",
+                base_url="https://api.example.test/v1",
+                model="test-model",
+            )
+
+        result = translator.translate("hello world", record_context=False)
+        self.assertEqual(result, "你好世界")
+        self.assertNotIn(
+            "stream",
+            openai_class.return_value.chat.completions.create.call_args.kwargs,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

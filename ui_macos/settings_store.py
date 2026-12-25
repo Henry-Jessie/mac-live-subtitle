@@ -3,11 +3,16 @@ from dataclasses import dataclass
 
 from Foundation import NSBundle, NSUserDefaults
 
+from core.asr_models import (
+    parse_dashscope_ws_url,
+    resolve_dashscope_ws_url,
+)
 from core.credentials import (
     ASR_DASHSCOPE_ACCOUNT,
     credential_store,
     translation_account,
 )
+from core.export import DISPLAY_MODES
 from core.settings import PipelineSettings
 
 
@@ -49,20 +54,31 @@ class Preferences:
     background_opacity: float
     original_font_size: int
     translated_font_size: int
+    audio_target_app_bundle_id: str = ""
+    funasr_realtime_workspace_id: str = ""
+    funasr_realtime_vad_model: str = ""
+    funasr_realtime_vocabulary_id: str = ""
+    translation_custom_prompt: str = ""
+    display_mode: str = "bilingual"
+    show_timestamps: bool = True
 
 
 DEFAULTS = {
     "transcription.backend": "funasr_realtime",
     "audio.capture_backend": "native",
+    "audio.target_app_bundle_id": "",
     "transcription.source_language": "auto",
-    "transcription.funasr_realtime_model": "fun-asr-realtime",
+    "transcription.funasr_realtime_model": "qwen-audio-3.1-asr-flash-streaming",
     "transcription.funasr_realtime_ws_url": (
         "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
     ),
+    "transcription.funasr_realtime_workspace_id": "",
     "transcription.funasr_realtime_proxy_url": "",
     "transcription.funasr_realtime_semantic_punctuation": True,
     "transcription.funasr_realtime_max_sentence_silence": 0,
     "transcription.funasr_realtime_multi_threshold": False,
+    "transcription.funasr_realtime_vad_model": "",
+    "transcription.funasr_realtime_vocabulary_id": "",
     "transcription.funasr_realtime_event_log": "",
     "audio.sample_rate": 16000,
     "audio.streaming_step_size": 0.2,
@@ -70,16 +86,19 @@ DEFAULTS = {
     "translation.provider": "deepseek",
     "translation.base_url": "https://api.deepseek.com/v1",
     "translation.proxy_url": "",
-    "translation.model": "deepseek-v4-flash",
+    "translation.model": "deepseek-flash",
     "translation.thinking": "false",
     "translation.target_lang": "Simplified Chinese",
     "translation.temperature": 1.0,
     "translation.extra_body_json": "",
+    "translation.custom_prompt": "",
     "translation.debug": False,
     "display.always_on_top": True,
     "display.background_opacity": 0.82,
     "display.original_font_size": 13,
     "display.translated_font_size": 17,
+    "display.mode": "bilingual",
+    "display.show_timestamps": True,
     INTERFACE_LANGUAGE_KEY: "en",
 }
 
@@ -100,16 +119,28 @@ class SettingsStore:
         self.defaults.registerDefaults_(DEFAULTS)
 
     def load(self) -> Preferences:
+        ws_url = self._string("transcription.funasr_realtime_ws_url")
+        workspace_id = self._string(
+            "transcription.funasr_realtime_workspace_id"
+        )
+        if not workspace_id:
+            _, parsed_workspace = parse_dashscope_ws_url(ws_url)
+            workspace_id = parsed_workspace
+        display_mode = self._string("display.mode")
+        if display_mode not in DISPLAY_MODES:
+            display_mode = "bilingual"
         return Preferences(
             asr_backend=self._string("transcription.backend"),
             audio_capture_backend=self._string("audio.capture_backend"),
+            audio_target_app_bundle_id=self._string(
+                "audio.target_app_bundle_id"
+            ),
             source_language=self._string("transcription.source_language"),
             funasr_realtime_model=self._string(
                 "transcription.funasr_realtime_model"
             ),
-            funasr_realtime_ws_url=self._string(
-                "transcription.funasr_realtime_ws_url"
-            ),
+            funasr_realtime_ws_url=ws_url,
+            funasr_realtime_workspace_id=workspace_id,
             funasr_realtime_proxy_url=self._string(
                 "transcription.funasr_realtime_proxy_url"
             ),
@@ -121,6 +152,12 @@ class SettingsStore:
             ),
             funasr_realtime_multi_threshold=self.defaults.boolForKey_(
                 "transcription.funasr_realtime_multi_threshold"
+            ),
+            funasr_realtime_vad_model=self._string(
+                "transcription.funasr_realtime_vad_model"
+            ),
+            funasr_realtime_vocabulary_id=self._string(
+                "transcription.funasr_realtime_vocabulary_id"
             ),
             funasr_realtime_event_log=self._string(
                 "transcription.funasr_realtime_event_log"
@@ -144,6 +181,9 @@ class SettingsStore:
             translation_extra_body_json=self._string(
                 "translation.extra_body_json"
             ),
+            translation_custom_prompt=self._string(
+                "translation.custom_prompt"
+            ),
             translation_debug=self.defaults.boolForKey_("translation.debug"),
             always_on_top=self.defaults.boolForKey_(
                 "display.always_on_top"
@@ -157,18 +197,28 @@ class SettingsStore:
             translated_font_size=self.defaults.integerForKey_(
                 "display.translated_font_size"
             ),
+            display_mode=display_mode,
+            show_timestamps=self.defaults.boolForKey_(
+                "display.show_timestamps"
+            ),
         )
 
     def save(self, preferences: Preferences) -> None:
         values = {
             "transcription.backend": preferences.asr_backend,
             "audio.capture_backend": preferences.audio_capture_backend,
+            "audio.target_app_bundle_id": (
+                preferences.audio_target_app_bundle_id
+            ),
             "transcription.source_language": preferences.source_language,
             "transcription.funasr_realtime_model": (
                 preferences.funasr_realtime_model
             ),
             "transcription.funasr_realtime_ws_url": (
                 preferences.funasr_realtime_ws_url
+            ),
+            "transcription.funasr_realtime_workspace_id": (
+                preferences.funasr_realtime_workspace_id
             ),
             "transcription.funasr_realtime_proxy_url": (
                 preferences.funasr_realtime_proxy_url
@@ -181,6 +231,12 @@ class SettingsStore:
             ),
             "transcription.funasr_realtime_multi_threshold": (
                 preferences.funasr_realtime_multi_threshold
+            ),
+            "transcription.funasr_realtime_vad_model": (
+                preferences.funasr_realtime_vad_model
+            ),
+            "transcription.funasr_realtime_vocabulary_id": (
+                preferences.funasr_realtime_vocabulary_id
             ),
             "transcription.funasr_realtime_event_log": (
                 preferences.funasr_realtime_event_log
@@ -198,11 +254,14 @@ class SettingsStore:
             "translation.extra_body_json": (
                 preferences.translation_extra_body_json
             ),
+            "translation.custom_prompt": preferences.translation_custom_prompt,
             "translation.debug": preferences.translation_debug,
             "display.always_on_top": preferences.always_on_top,
             "display.background_opacity": preferences.background_opacity,
             "display.original_font_size": preferences.original_font_size,
             "display.translated_font_size": preferences.translated_font_size,
+            "display.mode": preferences.display_mode,
+            "display.show_timestamps": preferences.show_timestamps,
         }
         for key, value in values.items():
             self.defaults.setObject_forKey_(value, key)
@@ -231,9 +290,21 @@ class SettingsStore:
             if preferences.source_language == "auto"
             else preferences.source_language
         )
+        ws_url = preferences.funasr_realtime_ws_url
+        if preferences.funasr_realtime_workspace_id:
+            region, _ = parse_dashscope_ws_url(ws_url)
+            ws_url = resolve_dashscope_ws_url(
+                region,
+                preferences.funasr_realtime_workspace_id,
+            )
         return PipelineSettings(
             asr_backend=preferences.asr_backend,
             audio_capture_backend=preferences.audio_capture_backend,
+            audio_target_app_bundle_id=(
+                preferences.audio_target_app_bundle_id
+                if preferences.audio_capture_backend == "native"
+                else ""
+            ),
             sample_rate=preferences.sample_rate,
             streaming_step_size=preferences.streaming_step_size,
             translation_enabled=preferences.translation_enabled,
@@ -246,8 +317,9 @@ class SettingsStore:
             translation_temperature=preferences.translation_temperature,
             translation_debug=preferences.translation_debug,
             translation_thinking=thinking,
+            translation_custom_prompt=preferences.translation_custom_prompt,
             funasr_realtime_model=preferences.funasr_realtime_model,
-            funasr_realtime_ws_url=preferences.funasr_realtime_ws_url,
+            funasr_realtime_ws_url=ws_url,
             funasr_realtime_api_key=self.asr_key(),
             funasr_realtime_proxy_url=(
                 preferences.funasr_realtime_proxy_url
@@ -261,6 +333,10 @@ class SettingsStore:
             ),
             funasr_realtime_multi_threshold=(
                 preferences.funasr_realtime_multi_threshold
+            ),
+            funasr_realtime_vad_model=preferences.funasr_realtime_vad_model,
+            funasr_realtime_vocabulary_id=(
+                preferences.funasr_realtime_vocabulary_id
             ),
             source_language=source_language,
         )

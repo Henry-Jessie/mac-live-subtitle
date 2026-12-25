@@ -297,6 +297,56 @@ class TranslationSchedulerTests(unittest.TestCase):
         self.assertEqual(harness.interim_executor.jobs, [])
         self.assertEqual(harness.final_executor.jobs, [])
 
+    def test_empty_translation_triggers_final_failure_and_skips_interim(self):
+        harness = SchedulerHarness(translate=lambda _text, _interim: "   ")
+        harness.scheduler.submit_interim(1, "draft")
+        harness.fire_at(5)
+        harness.interim_executor.run_next()
+        self.assertEqual(harness.interim_results, [])
+
+        harness.scheduler.submit_final(1, "complete")
+        harness.final_executor.run_next()
+        self.assertEqual(harness.final_results, [])
+        self.assertEqual(harness.commits, [])
+        self.assertEqual(harness.final_failures, [(1, "complete")])
+
+    def test_shutdown_drain_waits_for_inflight_final_translation(self):
+        import threading
+
+        started = threading.Event()
+        release = threading.Event()
+        results = []
+
+        def slow_translate(text, _interim):
+            started.set()
+            release.wait(timeout=2.0)
+            return f"translated:{text}"
+
+        scheduler = TranslationScheduler(
+            translate=slow_translate,
+            commit_final=lambda _s, _t: None,
+            on_interim=lambda _sid, _t: None,
+            on_final=lambda sid, src, tr: results.append((sid, src, tr)),
+            on_final_failure=lambda _sid, _src: None,
+        )
+        scheduler.submit_final(1, "trailing sentence")
+        self.assertTrue(started.wait(timeout=2.0))
+
+        def finish_soon():
+            release.set()
+
+        t = threading.Timer(0.05, finish_soon)
+        t.start()
+        try:
+            scheduler.shutdown(drain_timeout=1.5)
+        finally:
+            t.cancel()
+
+        self.assertEqual(
+            results,
+            [(1, "trailing sentence", "translated:trailing sentence")],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

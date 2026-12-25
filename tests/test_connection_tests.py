@@ -1,3 +1,4 @@
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -11,13 +12,19 @@ from core.connection_tests import (
 class ConnectionTests(unittest.TestCase):
     @patch("core.connection_tests.websocket.create_connection")
     def test_funasr_test_uses_configured_proxy(self, create_connection):
+        ws = create_connection.return_value
+        ws.recv.return_value = json.dumps(
+            {"header": {"event": "task-started"}, "payload": {}}
+        )
+
         result = test_funasr_connection(
             "wss://example.test/asr",
             "secret",
             proxy_url="http://proxy-user:proxy-pass@127.0.0.1:7890",
+            model="qwen-audio-3.1-asr-flash-streaming",
         )
 
-        self.assertEqual(result, "API key accepted")
+        self.assertEqual(result, "Connected (qwen-audio-3.1-asr-flash-streaming)")
         create_connection.assert_called_once_with(
             "wss://example.test/asr",
             header=["Authorization: Bearer secret"],
@@ -28,7 +35,37 @@ class ConnectionTests(unittest.TestCase):
             proxy_type="http",
             http_proxy_auth=("proxy-user", "proxy-pass"),
         )
-        create_connection.return_value.close.assert_called_once_with()
+        sent_run_task = json.loads(ws.send.call_args_list[0].args[0])
+        self.assertEqual(sent_run_task["header"]["action"], "run-task")
+        self.assertEqual(
+            sent_run_task["payload"]["model"],
+            "qwen-audio-3.1-asr-flash-streaming",
+        )
+        sent_finish = json.loads(ws.send.call_args_list[1].args[0])
+        self.assertEqual(sent_finish["header"]["action"], "finish-task")
+        ws.close.assert_called_once_with()
+
+    @patch("core.connection_tests.websocket.create_connection")
+    def test_funasr_test_raises_on_task_failed(self, create_connection):
+        ws = create_connection.return_value
+        ws.recv.return_value = json.dumps(
+            {
+                "header": {
+                    "event": "task-failed",
+                    "error_code": "ModelNotFound",
+                    "error_message": "Unknown model",
+                },
+                "payload": {},
+            }
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "ModelNotFound: Unknown model"):
+            test_funasr_connection(
+                "wss://example.test/asr",
+                "secret",
+                model="bad-model",
+            )
+        ws.close.assert_called_once_with()
 
     @patch("core.connection_tests.OpenAI")
     @patch("core.connection_tests.httpx.Client")

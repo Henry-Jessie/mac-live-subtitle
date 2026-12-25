@@ -58,6 +58,10 @@ class TranslationScheduler:
         self._first_due_at = None
         self._last_success_at = None
         self._final_delivered_id = 0
+        self._pending_finals = 0
+        self._finals_drained = threading.Event()
+        self._finals_drained.set()
+        self._draining = False
         self._closed = False
 
     def submit_interim(self, sentence_id: int, text: str) -> None:
@@ -65,7 +69,7 @@ class TranslationScheduler:
         if not normalized:
             return
         with self._lock:
-            if self._closed:
+            if self._closed or self._draining:
                 return
             self._pending_interim = (int(sentence_id), normalized)
             if (
@@ -92,13 +96,23 @@ class TranslationScheduler:
                 self._pending_interim = None
                 self._cancel_timer_locked()
             self._consume_first_delay_locked()
+            self._pending_finals += 1
+            self._finals_drained.clear()
             self._final_executor.submit(self._run_final, sid, normalized)
 
-    def shutdown(self) -> None:
+    def shutdown(self, *, drain_timeout: float = 0.0) -> None:
+        if drain_timeout > 0:
+            with self._lock:
+                if not self._closed:
+                    self._draining = True
+                    self._pending_interim = None
+                    self._cancel_timer_locked()
+            self._finals_drained.wait(timeout=float(drain_timeout))
         with self._lock:
             if self._closed:
                 return
             self._closed = True
+            self._draining = False
             self._pending_interim = None
             self._cancel_timer_locked()
         self._interim_executor.shutdown(
@@ -125,6 +139,7 @@ class TranslationScheduler:
             self._cancel_timer_locked()
         if (
             self._closed
+            or self._draining
             or self._pending_interim is None
             or self._interim_active
         ):
@@ -172,6 +187,8 @@ class TranslationScheduler:
         started_at = self._clock()
         try:
             translated = self._translate(text, True)
+            if not (translated or "").strip():
+                raise RuntimeError("Empty translation response")
             error = None
         except Exception as exc:
             translated = ""
@@ -207,6 +224,8 @@ class TranslationScheduler:
         started_at = self._clock()
         try:
             translated = self._translate(text, False)
+            if not (translated or "").strip():
+                raise RuntimeError("Empty translation response")
             error = None
         except Exception as exc:
             translated = ""
@@ -226,19 +245,24 @@ class TranslationScheduler:
             )
 
         with self._lock:
-            if self._closed:
-                return
-            if error is None and not expired:
-                self._commit_final(text, translated)
-                self._last_success_at = finished_at
-                self._final_delivered_id = max(
-                    self._final_delivered_id,
-                    sentence_id,
-                )
-                self._on_final(sentence_id, text, translated)
-                force_next = False
-            else:
-                self._last_success_at = None
-                self._on_final_failure(sentence_id, text)
-                force_next = True
-            self._schedule_interim_locked(force=force_next)
+            try:
+                if self._closed:
+                    return
+                if error is None and not expired:
+                    self._commit_final(text, translated)
+                    self._last_success_at = finished_at
+                    self._final_delivered_id = max(
+                        self._final_delivered_id,
+                        sentence_id,
+                    )
+                    self._on_final(sentence_id, text, translated)
+                    force_next = False
+                else:
+                    self._last_success_at = None
+                    self._on_final_failure(sentence_id, text)
+                    force_next = True
+                self._schedule_interim_locked(force=force_next)
+            finally:
+                self._pending_finals = max(0, self._pending_finals - 1)
+                if self._pending_finals == 0:
+                    self._finals_drained.set()

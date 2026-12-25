@@ -28,11 +28,11 @@ BlackHole 兼容模式。
 
 ## 主要功能
 
-- 原生 AppKit 菜单栏应用和悬浮字幕窗口。
-- 支持 ScreenCaptureKit 原生音频捕获和可选的 BlackHole 兼容模式。
-- FunASR Realtime 流式识别，支持中间结果和最终结果。
-- 可选 DeepSeek、Gemini 或兼容 OpenAI 接口的自定义翻译服务。
-- 支持播放、暂停、停止、置顶、透明度、字号和中英文设置界面。
+- 原生 AppKit 菜单栏应用与深色毛玻璃 HUD 悬浮字幕窗口（含实时状态与音频电平指示）。
+- 支持 ScreenCaptureKit 全系统/单应用原生音频捕获，以及可选的 BlackHole 兼容模式。
+- 阿里云百炼实时语音识别，默认内置 **Qwen-Audio 3.1 Flash Streaming（推荐）** 并支持自定义模型 ID，支持可选 Workspace 专属域名、近/远场 VAD、热词表与 `stash` 句间预览。
+- 可选 DeepSeek、Gemini 或兼容 OpenAI 接口的自定义翻译服务，支持自定义术语表/领域背景提示。
+- 支持双语/仅译文/仅原文显示模式切换、一键复制与导出 SRT/Markdown、鼠标穿透锁定、置顶、时间戳显示开关与全应用中英文切换。
 
 ## 演示
 
@@ -56,25 +56,27 @@ BlackHole 兼容模式。
 
 ### 语音识别
 
-FunASR Realtime 需要阿里云百炼 API Key：
+实时识别基于阿里云百炼 WebSocket 接口，需要阿里云百炼 API Key：
 
 - [国内 API Key 申请文档](https://help.aliyun.com/zh/model-studio/get-api-key)
 - [国际站 API Key 申请文档](https://www.alibabacloud.com/help/en/model-studio/get-api-key)
 
-在“**设置 → 识别**”中选择“中国（北京）”或“国际（新加坡）”，然后填写同一
-地域的 API Key，应用会自动使用对应的 WebSocket 地址。高级设置可以调整分句和
-音频捕获方式。中间结果由应用自动安排翻译，完整句会立即提交翻译。
+在“**设置 → 识别**”中选择服务区域（中国北京 / 国际新加坡），识别模型默认推荐
+**Qwen-Audio 3.1 Flash Streaming**（选择“自定义模型…”可就地填写 `fun-asr-realtime`
+等其他百炼模型 ID），然后填写同一地域的 API Key。在“音频与语言”卡片中可直接切换
+全部系统音频或指定单个运行中的应用；高级设置支持可选 Workspace ID（自动切换到
+`maas.aliyuncs.com` 专属域名）、近/远场 VAD、热词表 ID 及分句参数。
 
-可选代理仅用于 FunASR WebSocket。填写 `http://127.0.0.1:7890` 形式的完整 HTTP
+可选代理仅用于语音识别 WebSocket。填写 `http://127.0.0.1:7890` 形式的完整 HTTP
 代理地址；留空时直连。
 
 ### 字幕翻译
 
 翻译功能可以关闭。选择目标语言和一个服务：
 
-- [DeepSeek](https://platform.deepseek.com/api_keys)
-- [Gemini](https://aistudio.google.com/app/apikey)
-- **自定义**：填写兼容 OpenAI 接口的基础地址和模型名称。
+- [DeepSeek](https://platform.deepseek.com/api_keys)（内置 `deepseek-flash` 推荐、`deepseek-v4-pro` 与自定义模型）
+- [Gemini](https://aistudio.google.com/app/apikey)（内置 `gemini-helium` 与自定义模型）
+- **自定义**：在主卡片直接填写兼容 OpenAI 接口的基础地址和模型 ID。
 
 填写对应 API Key，并在保存前使用“测试连接”。关闭翻译后，原文字幕仍会显示。
 
@@ -107,6 +109,9 @@ BlackHole 兼容模式使用“麦克风”权限，因为 macOS 将虚拟输入
 |:--|:--|
 | 播放／暂停 | 开始、暂停或继续当前会话 |
 | 停止 | 关闭当前识别和翻译会话 |
+| 显示模式 | 打开菜单选择双语、仅译文或仅原文显示 |
+| 导出／清空 | 一键复制全部字幕、导出 SRT / Markdown 或清空屏幕 |
+| 鼠标穿透锁定 | 开启后窗口不拦截鼠标点击，适合全屏观影；可从菜单栏解锁 |
 | 置顶 | 让字幕窗口显示在其他窗口上方 |
 
 拖动字幕窗口顶部区域可以移动窗口，拖动边缘或四角可以调整大小。关闭字幕窗口
@@ -157,7 +162,7 @@ Apple TV 画面可见，请安装
 <summary><b>没有显示翻译</b></summary>
 
 确认已经启用翻译、当前服务填写了 API Key，并填写了目标语言。使用自定义服务时，
-还需要填写高级设置中的基础地址和模型名称。
+还需要填写基础地址和模型 ID。
 
 </details>
 
@@ -182,7 +187,7 @@ uv run python app.py
 uv run python -m unittest discover -s tests
 ```
 
-发行维护者可以运行 `./scripts/package_release.sh 0.1.0` 完成构建、签名、
+发行维护者可以运行 `./scripts/package_release.sh 1.0.0` 完成构建、签名、
 压缩和校验；本机需要已经配置相应的签名身份。
 
 ## 致谢
