@@ -33,12 +33,16 @@ available as a compatibility mode for protected players such as Apple TV.
 - Native ScreenCaptureKit system-wide or single-app audio capture, plus optional BlackHole compatibility.
 - Alibaba Cloud Model Studio streaming ASR with **Qwen-Audio 3.1 Flash Streaming (recommended)** and custom DashScope model support, optional dedicated Workspace endpoints, VAD profiles, hotword vocabulary IDs, and `stash` preview.
 - Optional DeepSeek, Gemini, or custom OpenAI-compatible translation with custom glossary/context guidance.
-- Bilingual / Translation-only / Original-only layout toggle, copy & export (SRT / Markdown), click-through lock, pin, timestamps toggle, and full app EN/ZH localization.
+- Bilingual / Translation-only / Original-only layout toggle, 5-second auto-hide top toolbar reclaiming subtitle height, copy & export (SRT / Markdown), click-through lock, pin, timestamps toggle, and full app EN/ZH localization.
 
 ## Demo
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="760" alt="Live transcription, translation, and display controls">
+  <img src="docs/images/demo.gif" width="760" alt="Live transcription, translation, auto-hiding toolbar, and display mode controls">
+</p>
+
+<p align="center">
+  <a href="docs/images/demo.mp4">Watch HD demo with audio (MP4)</a>
 </p>
 
 ## Install
@@ -82,20 +86,20 @@ Translation is optional. Choose a target language and one provider:
 
 - [DeepSeek](https://platform.deepseek.com/api_keys) (`deepseek-flash` default, `deepseek-v4-pro`, or custom model)
 - [Gemini](https://aistudio.google.com/app/apikey) (`gemini-helium` default, or custom model)
-- **Custom** — enter an OpenAI-compatible Base URL and model name directly in the main card.
+- **Custom**: enter an OpenAI-compatible Base URL and model name directly in the main card.
 
 Enter the provider API key and use **Test Connection** before saving. Turning
 translation off leaves the original-language subtitles enabled.
 
 Translation has a separate optional HTTP proxy field. It affects translation
-requests and their connection test without changing the FunASR connection.
+requests and their connection test without changing the ASR connection.
 
 Transcription, translation, service-region, and audio-capture changes take
-effect the next time capture starts. Subtitle font, opacity, and pinning
-changes apply immediately.
+effect the next time capture starts. Display layout, timestamps, subtitle font,
+opacity, and pinning changes apply immediately.
 
 <p align="center">
-  <img src="docs/images/settings-transcription.png" width="760" alt="Transcription settings">
+  <img src="docs/images/settings-transcription.png" width="640" alt="Transcription settings">
 </p>
 
 <p align="center">
@@ -123,14 +127,17 @@ treats the virtual input as a microphone device.
 | Click-through Lock | Ignore mouse clicks over fullscreen video; unlock from the menu bar |
 | Pin | Keep the subtitle panel above other windows |
 
-Drag the panel's top strip to move it and its edges or corners to resize it.
-Closing the panel hides it; choose **Subtitle Window** from the menu-bar menu
-to show it again.
+The top toolbar automatically fades out after 5 seconds of inactivity to give
+more vertical space back to subtitles, and reappears as soon as the pointer
+moves over the window. Drag the top strip to move the panel and its edges or
+corners to resize it. Closing the panel hides it; choose **Subtitle Window**
+from the menu-bar menu to show it again.
 
 ## Privacy
 
-- System audio is streamed to Alibaba Cloud FunASR. When translation is
-  enabled, transcribed text is sent to the selected translation provider.
+- System audio is streamed to Alibaba Cloud Model Studio (DashScope). When
+  translation is enabled, transcribed text is sent to the selected translation
+  provider.
 - Transcripts are not stored by default. The optional FunASR event log writes
   source text locally only when explicitly enabled.
 - API keys are stored as local plaintext at
