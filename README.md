@@ -37,13 +37,7 @@ available as a compatibility mode for protected players such as Apple TV.
 
 ## Demo
 
-<p align="center">
-  <img src="docs/images/demo.gif" width="760" alt="Live transcription, translation, auto-hiding toolbar, and display mode controls">
-</p>
-
-<p align="center">
-  <a href="docs/images/demo.mp4">Watch HD demo with audio (MP4)</a>
-</p>
+https://github.com/user-attachments/assets/2f534d85-f220-4c49-8888-fc412e036f31
 
 ## Install
 

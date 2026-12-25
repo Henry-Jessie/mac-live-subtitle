@@ -36,13 +36,7 @@ BlackHole 兼容模式。
 
 ## 演示
 
-<p align="center">
-  <img src="docs/images/demo.gif" width="760" alt="实时识别、翻译、自动隐藏顶栏与显示模式切换演示">
-</p>
-
-<p align="center">
-  <a href="docs/images/demo.mp4">观看高清有声演示视频（MP4）</a>
-</p>
+https://github.com/user-attachments/assets/2f534d85-f220-4c49-8888-fc412e036f31
 
 ## 安装
 
